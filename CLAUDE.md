@@ -23,7 +23,7 @@
 - ExcelJS
 - React Router / Tailwind CSS / Zod
 - Vitest（同期ロジックと集計関数は必ずテストを書く）
-- ホスティングは Cloudflare Pages
+- ホスティングは Cloudflare Workers の静的アセット（旧 Cloudflare Pages。`wrangler.jsonc`、`pnpm run deploy`）
 
 ## ディレクトリ構成（目安）
 
@@ -47,6 +47,7 @@ docs/             設計書
 - `docs/sync.md` … オフライン同期の仕様（**同期まわりを触る前に必ず読む**）
 - `docs/screens.md` … 画面一覧
 - `docs/auth-ops.md` … 認証の実装と運用手順
+- `docs/setup.md` … Supabase・Cloudflare のセットアップと公開手順
 
 ## 開発時のルール
 

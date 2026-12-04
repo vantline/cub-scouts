@@ -7,3 +7,5 @@ dev-dist
 coverage
 supabase/.temp
 supabase/.branches
+*.tsbuildinfo
+.wrangler

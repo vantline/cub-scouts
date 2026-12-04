@@ -1,0 +1,10 @@
+// Cloudflare Workers（静的アセットのみ）の設定。デプロイは `pnpm run deploy`（docs/setup.md「7.」）
+{
+  "name": "cub-scouts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // React Router のパス（/activities/... など）を直接開いても index.html を返す
+    "not_found_handling": "single-page-application"
+  }
+}

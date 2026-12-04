@@ -9,7 +9,7 @@
    └ 同期処理（src/sync） … 送信待ちをpushし、差分をpullする
           ↕ HTTPS（supabase-js / PostgREST）
 [Supabase] Postgres + Auth + RLS（東京リージョン）
-[Cloudflare Pages] 静的ファイル配信
+[Cloudflare Workers（静的アセット）] 静的ファイル配信（旧 Pages）
 ```
 
 ## 採用理由
