@@ -88,7 +88,7 @@ SQL Editor は service role で動くので RLS は効かない。以下は初�
    select '<1. の troop_id>', id, '隊長', 'admin' from auth.users where email = 'xxx@example.com';
    ```
 5. 他のリーダーは [`auth-ops.md`「リーダーの追加」](auth-ops.md#リーダーの追加) の手順で追加する
-6. 履修マスタ（カブブック・チャレンジ章）を CSV から取り込む（[`data-model.md`「履修マスタCSV」](data-model.md#履修マスタcsv)）。本物のデータが用意できるまでは `supabase/dev/curriculum_test.sql`（仮データ）を入れておく
+6. 履修マスタ（カブブック・チャレンジ章）を CSV から取り込む（[`data-model.md`「履修マスタCSV」](data-model.md#履修マスタcsv)）。生成済みの `supabase/master/curriculum.sql` を流せばよい
 
 ## 6. 接続先をアプリに設定する
 

@@ -5,6 +5,7 @@ DDLの正本は `supabase/migrations/` にある。この文書はその概要�
 - `20261204000000_init.sql` … 初期スキーマ
 - `20261204000100_harden_privileges.sql` … 権限の補強（TRUNCATE等の剥奪、今後作るテーブルの DELETE を既定で剥奪、RLSヘルパーを anon から呼べなくする）
 - `20261205000000_grant_table_privileges.sql` … `authenticated` へのテーブル権限の付与（最近の Supabase は自動で付けないため。anon には付与しない、DELETE は付与しない）
+- `20261206000000_spec_revision.sql` … 仕様の見直し（活動の種別を4種に、出欠を5種に、履修マスタを 分類→課目→細目 に。既存の行も書き換える）
 
 トリガー・RLS・権限のテストは `supabase/tests/`（PGlite 上で migration を適用して実行する。`pnpm test`）。
 
@@ -32,8 +33,8 @@ DDLの正本は `supabase/migrations/` にある。この文書はその概要�
 | activities | 活動 | ○ | 全リーダー | — |
 | attendances | 出欠 | ○ | 全リーダー | (activity_id, scout_id) 一意 |
 | curriculum_items | 履修マスタ | pullのみ | いずれかの隊のadmin | (book_type, code) 一意 |
-| completions | ブック履修（細目の完了） | ○ | 全リーダー | (scout_id, item_id) 一意 |
-| awards | 修了記録（章・課程） | ○ | 全リーダー | (scout_id, item_id) 一意 |
+| completions | 履修の完了（カブブックの細目・チャレンジ章の課目） | ○ | 全リーダー | (scout_id, item_id) 一意 |
+| awards | カブブックの課程（年次）の修了 | ○ | 全リーダー | (scout_id, item_id) 一意 |
 
 ## 各テーブルの主な項目
 
@@ -45,27 +46,33 @@ DDLの正本は `supabase/migrations/` にある。この文書はその概要�
 
 **enrollments**：fiscal_year, scout_id, den_id, grade(学年 1〜6), rank(課程 usagi/shika/kuma), role_term1〜3(前期・中期・後期の役割)
 
-**activities**：held_on, kind(troop_meeting=隊集会 / den_meeting=組集会 / camp / event / other), title, place, target_den_id(null=隊全体), note
+**activities**：held_on(活動日), kind(troop_meeting=隊集会 / den_meeting=組集会 / group_event=団行事 / district_event=地区行事), title, place, note。target_den_id は使わない（「対象」は廃止。活動は全員が対象）
 
-**attendances**：activity_id, scout_id, status(present=出席 / absent_notified=欠席・連絡あり / absent=欠席・連絡なし), note
+**attendances**：activity_id, scout_id, status(present=出席 / absent=欠席 / excused=公休 / late=遅刻 / early_leave=早退), note。出席率は（出席・遅刻・早退）÷（活動の数 − 公休）
 
-**curriculum_items**（ツリー構造）
-- book_type: cubbook / challenge
-- parent_id / level(1=大分類, 2=中分類, 3=小分類)。レベル1のときだけ parent_id が null
-- code: 表示とCSV取り込みの突き合わせに使う番号
-- required_count: 修了に必要な子ノードの完了数（null の場合は全部必要）
-- valid_from / valid_to: 教育規定の改定に対応するための有効期間
+**curriculum_items**（ツリー構造。1テーブルで両方のブックを持つ）
 
-**completions**：scout_id, item_id(通常は末端ノード), completed_on, note。認定したリーダーは updated_by で表す
+| book_type | level 1 | level 2 | level 3 | level 4 | 完了を付ける段 | 修了記録 |
+|---|---|---|---|---|---|---|
+| cubbook | 年次（うさぎ・しか・くま） | 分類 | 課目 | 細目 | 細目（level 4） | 年次（level 1）に awards |
+| challenge | 分類 | 課目（＝章） | 細目 | — | 課目（level 2）。細目は表示だけ | なし（取得日＝完了日） |
 
-**awards**：scout_id, item_id(章・課程などの上位ノード), completed_on(修了日), awarded_on(授与日), note
+- parent_id：level 1 のときだけ null
+- code：表示とCSV取り込みの突き合わせに使う番号（下記「履修マスタCSV」）。画面には最後の番号だけを出す
+- 年次ノードの code は U（うさぎ）/ S（しか）/ K（くま）。enrollments.rank と対応させる（`src/features/curriculum/tree.ts` の `RANK_ROOT_CODES`）
+- required_count：使わない（修了は手動で記録する）
+- valid_from / valid_to：教育規定の改定に対応するための有効期間
+
+**completions**：scout_id, item_id(カブブックは細目、チャレンジ章は課目), completed_on(完了日・取得日), note。認定したリーダーは updated_by で表す
+
+**awards**：scout_id, item_id(カブブックの年次ノード), completed_on(修了日), awarded_on(授与日), note
 
 ## 未確定・要確認
 
 - [ ] 年度の開始月（`troops.fiscal_year_start_month`、デフォルトは4）
 - [ ] 学年と課程（うさぎ・しか・くま）の対応関係
 - [ ] 役割の選択肢（デンコーチ等）を固定値にするか自由入力にするか
-- [ ] 履修マスタの初期データ（カブブック・チャレンジ章の細目）。CSVフォーマットは下記で確定。今は**仮データ**（名前が【仮】、code が T で始まる）が入っている
+- [x] 履修マスタの初期データ → 元表の Excel（分類課目細目.xlsx）から `supabase/master/curriculum.csv` を作って取り込む。以前の仮データ（code が T で始まる）は論理削除した（`supabase/dev/retire_curriculum_test.sql`）
 - [x] 修了の自動判定 → 入れない。修了・授与は手動で記録する（required_count は目安として表示するだけ）
 - [ ] scout_private を一般リーダーにもPCで見せるか（現状はadminのみ）
 
@@ -74,24 +81,33 @@ DDLの正本は `supabase/migrations/` にある。この文書はその概要�
 ```
 book_type,code,parent_code,level,name,sort_order,required_count,valid_from,valid_to
 cubbook,U,,1,うさぎ,1,,,
-cubbook,U-1,U,2,（分類の名前）,1,,,
-cubbook,U-1-1,U-1,3,（細目の名前）,1,,,
-challenge,C01,,1,（章の名前）,1,2,,
-challenge,C01-1,C01,2,（細目の名前）,1,,,
+cubbook,U-1,U,2,信仰とたしなみ,1,,,
+cubbook,U-1-1,U-1,3,笑顔,1,,,
+cubbook,U-1-1-1,U-1-1,4,食事の時に、感謝を言葉で表す。,1,,,
+challenge,1,,1,社会生活,1,,,
+challenge,1-1,1,2,国際,1,,,
+challenge,1-1-1,1-1,3,国際連合旗の図柄を覚えて、その意味が説明できる。,1,,,
 ```
+
+code の付け方（元表の番号から作る。**id は (book_type, code) から決まるので、一度取り込んだら変えない**）
+- カブブック：年次 `U`/`S`/`K` → 分類 `U-分類番号` → 課目 `U-分類番号-課目番号` → 細目 `U-分類番号-課目番号-細目番号`
+- チャレンジ章：分類 `分類番号` → 課目 `分類番号-課目番号` → 細目 `分類番号-課目番号-細目番号`
 
 - 文字コードは UTF-8（BOM があってもよい）。セルにカンマや改行を含めるときは `"` で囲む
 - `valid_from` / `valid_to` の列は省略できる（空欄は無期限、`YYYY-MM-DD`）
-- `level` は 1〜3。level 1 は `parent_code` を空に、level 2・3 は同じ `book_type` の level が1つ上の項目を `parent_code` に書く
+- `level` は cubbook が 1〜4、challenge が 1〜3。level 1 は `parent_code` を空に、それ以外は同じ `book_type` の level が1つ上の項目を `parent_code` に書く
+- `required_count` の列は省略できる（使わない）
 - `code` は `book_type` の中で一意。**id は (book_type, code) から UUIDv5 で決まる**（`curriculumItemId`）ので、同じ CSV を何度取り込んでも重複せず、変わった行だけ更新される
 - CSV から消した項目は削除されない。廃止するときは `valid_to` を設定する（完了記録が残っている項目を消さないため）。`code` を変えると別の項目になる
-- 完了（completions）を付けるのは末端の項目、修了（awards）を付けるのは level 1（課程・章）
 
-取り込み手順（画面からは書き込まない：CLAUDE.md 方針2）
+取り込み手順（画面からは書き込まない：CLAUDE.md 方針2）。元表の Excel を直したら、上から順に流す
 
 ```
-npx vite-node scripts/gen-curriculum.ts <CSVファイル> > <SQLファイル>
-npx supabase db query --remote --yes -f <SQLファイル>
+npx vite-node scripts/xlsx-to-curriculum-csv.ts <分類課目細目.xlsx> > supabase/master/curriculum.csv
+npx vite-node scripts/gen-curriculum.ts supabase/master/curriculum.csv > supabase/master/curriculum.sql
+npx supabase db query --remote --yes -f supabase/master/curriculum.sql
 ```
 
-CSV に誤りがあればスクリプトは行番号付きでエラーを出し、SQL を作らない。仮データは `supabase/dev/curriculum_test.csv`（生成済み SQL は同じ名前の `.sql`）。
+- 元表はシート「カブブック」（年次,分類番号,分類,課目番号,課目,細目番号,細目）と「チャレンジ章」（分類番号,分類,課目番号,課目,細目番号,細目）。読み方は `src/features/curriculum/masterSheet.ts`
+- 誤りがあればスクリプトは行番号付きでエラーを出し、ファイルを作らない
+- `supabase/master/curriculum.csv` はテスト（`masterSheet.test.ts`）でも検証し、PGlite に取り込めることを確かめている

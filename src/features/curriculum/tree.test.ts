@@ -6,9 +6,10 @@ import {
   indexCompletions,
   indexForest,
   isValidOn,
-  leavesOf,
-  matchesQuery,
+  itemLabel,
   pathOf,
+  rankRoot,
+  unitsOf,
 } from './tree';
 
 const item = (id: string, parent: string | null, extra: Partial<CurriculumItem> = {}): CurriculumItem => ({
@@ -72,23 +73,48 @@ describe('isValidOn', () => {
   });
 });
 
-describe('末端・経路・進捗', () => {
-  const forest = buildForest(items, { bookType: 'cubbook', date: '2026-12-05' });
-  const index = indexForest(forest);
-  const a = index.get('A')!;
-
-  it('leavesOf は子のないノードを返す（子のないノード自身も末端）', () => {
-    expect(leavesOf(a).map((n) => n.item.id)).toEqual(['A-1-1', 'A-1-2', 'A-2']);
-    expect(leavesOf(index.get('B')!).map((n) => n.item.id)).toEqual(['B']);
-  });
-
+describe('経路', () => {
   it('pathOf は根からの経路', () => {
+    const index = indexForest(buildForest(items, { bookType: 'cubbook', date: '2026-12-05' }));
     expect(pathOf(index.get('A-1-2')!).map((i) => i.id)).toEqual(['A', 'A-1', 'A-1-2']);
   });
+});
 
-  it('countProgress は末端の完了数を数える（末端以外の完了は数えない）', () => {
-    expect(countProgress(a, new Set(['A-1-1', 'A-2', 'A-1', 'X']))).toEqual({ done: 2, total: 3 });
-    expect(countProgress(index.get('A-1')!, new Set())).toEqual({ done: 0, total: 2 });
+describe('完了の単位と進捗（カブブックは細目、チャレンジ章は課目）', () => {
+  const cub = (code: string, parent: string | null, level: number) =>
+    item(`cub:${code}`, parent && `cub:${parent}`, { code, level, name: code });
+  const ch = (code: string, parent: string | null, level: number) =>
+    item(`ch:${code}`, parent && `ch:${parent}`, { code, level, name: code, book_type: 'challenge' });
+  const master = [
+    cub('U', null, 1), cub('U-1', 'U', 2), cub('U-1-1', 'U-1', 3), cub('U-1-1-1', 'U-1-1', 4), cub('U-1-1-2', 'U-1-1', 4),
+    cub('U-1-2', 'U-1', 3), cub('U-1-2-1', 'U-1-2', 4),
+    cub('K', null, 1), cub('K-1', 'K', 2), cub('K-1-1', 'K-1', 3), cub('K-1-1-1', 'K-1-1', 4),
+    ch('1', null, 1), ch('1-1', '1', 2), ch('1-1-1', '1-1', 3), ch('1-1-2', '1-1', 3), ch('1-2', '1', 2),
+  ];
+  const forest = buildForest(master);
+  const index = indexForest(forest);
+
+  it('unitsOf：カブブックは細目（level 4）、チャレンジ章は課目（level 2）。細目より下は対象外', () => {
+    expect(unitsOf(index.get('cub:U')!).map((n) => n.item.code)).toEqual(['U-1-1-1', 'U-1-1-2', 'U-1-2-1']);
+    expect(unitsOf(index.get('ch:1')!).map((n) => n.item.code)).toEqual(['1-1', '1-2']);
+    expect(unitsOf(index.get('ch:1-1-1')!)).toEqual([]);
+  });
+
+  it('countProgress は完了の単位だけを数える', () => {
+    const done = new Set(['cub:U-1-1-1', 'cub:U-1', 'cub:K-1-1-1']);
+    expect(countProgress(index.get('cub:U')!, done)).toEqual({ done: 1, total: 3 });
+    expect(countProgress(index.get('ch:1')!, new Set(['ch:1-2', 'ch:1-1-1']))).toEqual({ done: 1, total: 2 });
+  });
+
+  it('rankRoot は年次の根を返す', () => {
+    expect(rankRoot(forest, 'kuma')?.item.code).toBe('K');
+    expect(rankRoot(forest, 'shika')).toBeUndefined();
+  });
+
+  it('itemLabel は code の最後の番号と名前。年次は番号を出さない', () => {
+    expect(itemLabel({ code: 'U-1-5-2', name: '細目', book_type: 'cubbook', level: 4 })).toBe('2 細目');
+    expect(itemLabel({ code: 'U', name: 'うさぎ', book_type: 'cubbook', level: 1 })).toBe('うさぎ');
+    expect(itemLabel({ code: '3-10', name: '特技博士', book_type: 'challenge', level: 2 })).toBe('10 特技博士');
   });
 });
 
@@ -99,15 +125,5 @@ describe('indexCompletions', () => {
     const idx = indexCompletions([c('1', 's1', 'A-1-1'), c('2', 's1', 'A-2', '2026-12-01'), c('3', 's2', 'A-2')]);
     expect([...idx.get('s1')!.keys()]).toEqual(['A-1-1']);
     expect([...idx.get('s2')!.keys()]).toEqual(['A-2']);
-  });
-});
-
-describe('matchesQuery', () => {
-  it('番号・名前の部分一致。全角半角・大文字小文字を区別しない', () => {
-    const i = { code: 'U-1', name: 'なわ結び' };
-    expect(matchesQuery(i, '')).toBe(true);
-    expect(matchesQuery(i, 'ｕ－１')).toBe(true);
-    expect(matchesQuery(i, 'なわ')).toBe(true);
-    expect(matchesQuery(i, 'テント')).toBe(false);
   });
 });

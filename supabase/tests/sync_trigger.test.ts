@@ -74,7 +74,7 @@ describe('tg_sync_row（LWW）', () => {
       upsert(tx, 'attendances', attendance('absent', '2026-12-06T01:00:00Z')),
     );
     const same = await asUser(db, admin, (tx) =>
-      upsert(tx, 'attendances', attendance('absent_notified', '2026-12-06T02:00:00Z')),
+      upsert(tx, 'attendances', attendance('excused', '2026-12-06T02:00:00Z')),
     );
     expect(older).toHaveLength(0);
     expect(same).toHaveLength(0);
@@ -159,5 +159,40 @@ describe('RLS と権限', () => {
   it('migration 適用後に作るテーブルも authenticated から DELETE が剥奪される', async () => {
     await db.exec(`create table public.future_table (id int primary key)`);
     await expect(asUser(db, admin, (tx) => tx.query(`delete from future_table`))).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe('2026-12 の仕様見直し（制約）', () => {
+  it('出欠は5種類だけ、活動の種別は4種類だけ受け付ける', async () => {
+    await asUser(db, leader, (tx) => upsert(tx, 'attendances', attendance('early_leave', '2026-12-06T01:00:00Z')));
+    expect((await readAttendance()).status).toBe('early_leave');
+    await expect(
+      asUser(db, leader, (tx) => upsert(tx, 'attendances', attendance('absent_notified', '2026-12-06T02:00:00Z'))),
+    ).rejects.toThrow(/attendances_status_check/);
+    await expect(
+      asUser(db, leader, (tx) =>
+        upsert(tx, 'activities', {
+          id: ACTIVITY, troop_id: TROOP, held_on: '2026-12-06', kind: 'camp', title: 'x',
+          client_updated_at: '2026-12-02T00:00:00Z',
+        }),
+      ),
+    ).rejects.toThrow(/activities_kind_check/);
+  });
+
+  it('履修マスタはカブブックだけ4段まで', async () => {
+    const ins = (book: string, code: string, parent: string | null, level: number) =>
+      db.query(
+        `insert into curriculum_items (id, book_type, parent_id, level, code, name)
+         values (gen_random_uuid(), $1, (select id from curriculum_items where book_type = $1 and code = $2), $3, $4, $4)`,
+        [book, parent, level, code],
+      );
+    await ins('cubbook', 'U', null, 1);
+    await ins('cubbook', 'U-1', 'U', 2);
+    await ins('cubbook', 'U-1-1', 'U-1', 3);
+    await ins('cubbook', 'U-1-1-1', 'U-1-1', 4);
+    await ins('challenge', '1', null, 1);
+    await ins('challenge', '1-1', '1', 2);
+    await ins('challenge', '1-1-1', '1-1', 3);
+    await expect(ins('challenge', '1-1-1-1', '1-1-1', 4)).rejects.toThrow(/curriculum_items_level_check/);
   });
 });

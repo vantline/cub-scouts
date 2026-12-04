@@ -4,11 +4,11 @@
  * 書式を付けてファイルにするのは excel.ts（ExcelJS を動的に読み込む）。
  */
 import type { Award, Completion, Member } from '../../db/db';
-import { ACTIVITY_KIND_LABELS } from '../activities/labels';
+import { activityKindLabel } from '../activities/labels';
 import { ATTENDANCE_LABELS } from '../attendance/roster';
 import { BOOK_TYPE_LABELS, itemLabel, pathOf } from '../curriculum/tree';
 import { ATTENDANCE_MARKS, formatRate, type AttendanceReport } from './attendanceReport';
-import type { CurriculumReport } from './curriculumReport';
+import type { CurriculumReport, CurriculumSection } from './curriculumReport';
 
 /** 日付は { date: 'YYYY-MM-DD' } で渡し、Excel の日付型にする */
 export type Cell = string | number | null | { date: string };
@@ -47,7 +47,7 @@ export function buildWorkbook(input: WorkbookInput): Sheet[] {
   return [
     conditionsSheet(input),
     attendanceSheet(input.attendance),
-    cubbookSheet(input.cubbook),
+    ...input.cubbook.sections.map(cubbookSheet),
     challengeSheet(input.challenge),
     detailSheet(input),
   ];
@@ -73,15 +73,17 @@ function conditionsSheet(input: WorkbookInput): Sheet {
   return { name: '条件', headerRows: 1, frozenCols: 0, rows, widths: [12, 80] };
 }
 
+const ATTENDANCE_COLUMNS = ['present', 'late', 'early_leave', 'absent', 'excused'] as const;
+
 function attendanceSheet(r: AttendanceReport): Sheet {
   const fixed = ['組', '氏名', 'ふりがな'];
-  const totals = ['出席', '欠席（連絡あり）', '欠席（連絡なし）', '未入力', '出席率'];
+  const totals = [...ATTENDANCE_COLUMNS.map((s) => ATTENDANCE_LABELS[s]), '未入力', '出席率'];
   const header1: Cell[] = [...fixed, ...r.activities.map((a) => md(a.held_on)), ...totals];
   const header2: Cell[] = [
     '',
     '',
     '',
-    ...r.activities.map((a) => `${ACTIVITY_KIND_LABELS[a.kind]}：${a.title}`),
+    ...r.activities.map((a) => `${activityKindLabel(a.kind)}：${a.title}`),
     ...totals.map(() => ''),
   ];
   const body: Cell[][] = r.rows.map((row) => [
@@ -90,134 +92,108 @@ function attendanceSheet(r: AttendanceReport): Sheet {
     row.scout.name_kana,
     ...r.activities.map((a) => {
       const s = row.cells.get(a.id);
-      if (s) return ATTENDANCE_MARKS[s];
-      return row.targetIds.has(a.id) ? '' : '－';
+      return s ? ATTENDANCE_MARKS[s] : '';
     }),
-    row.present,
-    row.absentNotified,
-    row.absent,
+    ...ATTENDANCE_COLUMNS.map((s) => row.counts[s]),
     row.unrecorded,
     formatRate(row.rate),
   ]);
-  const footer: Cell[] = ['', '出席人数', '', ...r.activities.map((a) => r.presentByActivity.get(a.id) ?? 0), ...totals.map(() => '')];
+  const footer: Cell[] = ['', '出席人数', '', ...r.activities.map((a) => r.attendedByActivity.get(a.id) ?? 0), ...totals.map(() => '')];
   const legend: Cell[] = [
     '',
-    `${ATTENDANCE_MARKS.present}=${ATTENDANCE_LABELS.present}　${ATTENDANCE_MARKS.absent_notified}=${ATTENDANCE_LABELS.absent_notified}　${ATTENDANCE_MARKS.absent}=${ATTENDANCE_LABELS.absent}　空欄=未入力　－=対象外（他の組の活動）`,
+    [...ATTENDANCE_COLUMNS.map((s) => `${ATTENDANCE_MARKS[s]}=${ATTENDANCE_LABELS[s]}`), '空欄=未入力'].join('　') +
+      '。出席率＝(出席・遅刻・早退)÷(活動の数−公休)。出席人数は遅刻・早退を含む',
   ];
   return {
     name: '出欠表',
     headerRows: 2,
     frozenCols: 3,
     rows: [header1, header2, ...body, footer, [], legend],
-    widths: [8, 14, 16, ...r.activities.map(() => 6), 6, 8, 8, 7, 7],
+    widths: [8, 14, 16, ...r.activities.map(() => 6), ...ATTENDANCE_COLUMNS.map(() => 6), 7, 7],
   };
 }
 
-function cubbookSheet(r: CurriculumReport): Sheet {
-  const fixed = ['組', '氏名', 'ふりがな'];
-  const header1: Cell[] = [...fixed];
-  const header2: Cell[] = ['', '', ''];
-  for (const root of r.roots) {
-    header1.push(root.item.name, '', '');
-    header2.push('進捗', '修了日', '授与日');
+/** カブブックは年次ごとに1シート。列は課程の修了・授与、進捗、細目ごとの完了日 */
+function cubbookSheet(section: CurriculumSection): Sheet {
+  const header1: Cell[] = ['組', '氏名', 'ふりがな', '課程の修了日', '授与日', '進捗', '達成率'];
+  const header2: Cell[] = ['', '', '', '', '', '', ''];
+  for (const c of section.columns) {
+    header1.push(itemLabel(c.group.item));
+    header2.push(itemLabel(c.unit.item));
   }
-  header1.push('合計', '');
-  header2.push('進捗', '達成率');
-  for (const c of r.columns) {
-    header1.push(c.root.item.name);
-    header2.push(pathOf(c.leaf).slice(1).map(itemLabel).join(' › '));
-  }
-  const body: Cell[][] = r.rows.map((row) => {
-    const cells: Cell[] = [row.den?.name ?? '組未設定', row.scout.name, row.scout.name_kana];
-    for (const root of r.roots) {
-      const p = row.roots.get(root.item.id)!;
-      cells.push(`${p.done}/${p.total}`, d(p.award?.completed_on), d(p.award?.awarded_on));
-    }
-    cells.push(`${row.done}/${row.total}`, formatRate(row.rate));
-    for (const c of r.columns) cells.push(d(row.completions.get(c.leaf.item.id)?.completed_on));
-    return cells;
-  });
+  const body: Cell[][] = section.rows.map((row) => [
+    row.den?.name ?? '組未設定',
+    row.scout.name,
+    row.scout.name_kana,
+    d(row.award?.completed_on),
+    d(row.award?.awarded_on),
+    `${row.done}/${row.total}`,
+    formatRate(row.rate),
+    ...section.columns.map((c) => d(row.completions.get(c.unit.item.id)?.completed_on)),
+  ]);
+  const rows = [header1, header2, ...body];
+  if (!section.rank) rows.push([], ['', `${section.title}：年度所属に年次が登録されていないため、細目を出せません`]);
   return {
-    name: `${BOOK_TYPE_LABELS.cubbook}進捗`,
+    name: `${BOOK_TYPE_LABELS.cubbook}（${section.title}）`,
     headerRows: 2,
     frozenCols: 3,
-    rows: [header1, header2, ...body],
-    widths: [8, 14, 16, ...r.roots.flatMap(() => [7, 11, 11]), 8, 7, ...r.columns.map(() => 11)],
+    rows,
+    widths: [8, 14, 16, 11, 11, 7, 7, ...section.columns.map(() => 12)],
   };
 }
 
+/** チャレンジ章：列は課目（＝章）ごとの取得日 */
 function challengeSheet(r: CurriculumReport): Sheet {
-  const header1: Cell[] = ['組', '氏名', 'ふりがな'];
-  const header2: Cell[] = ['', '', ''];
-  for (const root of r.roots) {
-    const required = root.item.required_count !== null ? `（必要${root.item.required_count}）` : '';
-    header1.push(`${itemLabel(root.item)}${required}`, '', '');
-    header2.push('進捗', '修了日', '授与日');
-  }
-  header1.push('修了した章');
-  header2.push('');
-  const body: Cell[][] = r.rows.map((row) => {
-    const cells: Cell[] = [row.den?.name ?? '組未設定', row.scout.name, row.scout.name_kana];
-    let awarded = 0;
-    for (const root of r.roots) {
-      const p = row.roots.get(root.item.id)!;
-      if (p.award?.completed_on || p.award?.awarded_on) awarded++;
-      cells.push(`${p.done}/${p.total}`, d(p.award?.completed_on), d(p.award?.awarded_on));
-    }
-    cells.push(awarded);
-    return cells;
-  });
+  const section = r.sections[0];
+  const columns = section?.columns ?? [];
+  const header1: Cell[] = ['組', '氏名', 'ふりがな', '取得した章', ...columns.map((c) => itemLabel(c.group.item))];
+  const header2: Cell[] = ['', '', '', '', ...columns.map((c) => itemLabel(c.unit.item))];
+  const body: Cell[][] = (section?.rows ?? []).map((row) => [
+    row.den?.name ?? '組未設定',
+    row.scout.name,
+    row.scout.name_kana,
+    row.done,
+    ...columns.map((c) => d(row.completions.get(c.unit.item.id)?.completed_on)),
+  ]);
   return {
     name: BOOK_TYPE_LABELS.challenge,
     headerRows: 2,
     frozenCols: 3,
     rows: [header1, header2, ...body],
-    widths: [8, 14, 16, ...r.roots.flatMap(() => [7, 11, 11]), 10],
+    widths: [8, 14, 16, 9, ...columns.map(() => 11)],
   };
 }
 
-/** 明細：期間内の細目の完了と、修了・授与の記録を日付順に1行ずつ */
+/** 明細：期間内の細目の完了・章の取得と、課程の修了・授与を日付順に1行ずつ */
 function detailSheet(input: WorkbookInput): Sheet {
   const leaderName = new Map(input.members.map((m) => [m.user_id, m.display_name]));
+  const who = (c: Completion | Award) => (c.updated_by ? (leaderName.get(c.updated_by) ?? '') : '（未送信）');
+  const inPeriod = (date: string | null): date is string => !!date && date >= input.from && date <= input.to;
   type Line = { sortDate: string; cells: Cell[] };
   const lines: Line[] = [];
   for (const report of [input.cubbook, input.challenge]) {
     const book = BOOK_TYPE_LABELS[report.bookType];
-    const leafById = new Map(report.columns.map((c) => [c.leaf.item.id, c.leaf]));
-    const rootById = new Map(report.roots.map((r) => [r.item.id, r]));
-    for (const row of report.rows) {
-      const who = (c: Completion | Award) => (c.updated_by ? (leaderName.get(c.updated_by) ?? '') : '（未送信）');
-      for (const c of row.completions.values()) {
-        if (c.completed_on < input.from || c.completed_on > input.to) continue;
-        const path = pathOf(leafById.get(c.item_id)!);
-        lines.push({
-          sortDate: c.completed_on,
-          cells: [
-            d(c.completed_on),
-            '細目の完了',
-            row.den?.name ?? '組未設定',
-            row.scout.name,
-            book,
-            path[0].name,
-            path.slice(1).map(itemLabel).join(' › '),
-            c.note,
-            who(c),
-          ],
-        });
-      }
-      for (const [rootId, p] of row.roots) {
-        const a = p.award;
-        if (!a) continue;
-        const root = rootById.get(rootId)!;
-        for (const [date, kind] of [
-          [a.completed_on, '修了'],
-          [a.awarded_on, '授与'],
-        ] as const) {
-          if (!date || date < input.from || date > input.to) continue;
+    const kind = report.bookType === 'cubbook' ? '細目の完了' : '章の取得';
+    for (const section of report.sections) {
+      const unitById = new Map(section.columns.map((c) => [c.unit.item.id, c.unit]));
+      for (const row of section.rows) {
+        const base = [row.den?.name ?? '組未設定', row.scout.name, book];
+        for (const c of row.completions.values()) {
+          if (!inPeriod(c.completed_on)) continue;
+          const path = pathOf(unitById.get(c.item_id)!);
           lines.push({
-            sortDate: date,
-            cells: [d(date), kind, row.den?.name ?? '組未設定', row.scout.name, book, root.item.name, '', a.note, who(a)],
+            sortDate: c.completed_on,
+            cells: [d(c.completed_on), kind, ...base, path[0].name, path.slice(1).map(itemLabel).join(' › '), c.note, who(c)],
           });
+        }
+        const a = row.award;
+        if (!a) continue;
+        for (const [date, label] of [
+          [a.completed_on, '課程の修了'],
+          [a.awarded_on, '課程の授与'],
+        ] as const) {
+          if (!inPeriod(date)) continue;
+          lines.push({ sortDate: date, cells: [d(date), label, ...base, section.title, '', a.note, who(a)] });
         }
       }
     }
@@ -227,8 +203,8 @@ function detailSheet(input: WorkbookInput): Sheet {
     name: '履修明細',
     headerRows: 1,
     frozenCols: 0,
-    rows: [['日付', '種別', '組', '氏名', 'ブック', '課程・章', '細目', 'メモ', '記録者'], ...lines.map((l) => l.cells)],
-    widths: [11, 10, 8, 14, 12, 16, 36, 24, 12],
+    rows: [['日付', '種別', '組', '氏名', 'ブック', '年次・分類', '項目', 'メモ', '記録者'], ...lines.map((l) => l.cells)],
+    widths: [11, 10, 8, 14, 12, 14, 48, 24, 12],
   };
 }
 

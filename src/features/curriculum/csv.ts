@@ -2,7 +2,8 @@
  * 履修マスタ CSV の読み込みと、取り込み用 SQL の生成（docs/data-model.md「履修マスタCSV」）。
  * 取り込みは scripts/gen-curriculum.ts → Supabase CLI で行う（画面からは書き込まない：CLAUDE.md 方針2）。
  *
- * 列：book_type,code,parent_code,level,name,sort_order,required_count[,valid_from,valid_to]
+ * 列：book_type,code,parent_code,level,name,sort_order[,required_count,valid_from,valid_to]
+ * 段：cubbook は 1=年次 2=分類 3=課目 4=細目、challenge は 1=分類 2=課目 3=細目
  */
 import { curriculumItemId } from '../../lib/uuid';
 
@@ -10,7 +11,7 @@ export type CurriculumCsvRow = {
   book_type: 'cubbook' | 'challenge';
   code: string;
   parent_code: string | null;
-  level: 1 | 2 | 3;
+  level: 1 | 2 | 3 | 4;
   name: string;
   sort_order: number;
   required_count: number | null;
@@ -18,7 +19,10 @@ export type CurriculumCsvRow = {
   valid_to: string | null;
 };
 
-const REQUIRED_COLUMNS = ['book_type', 'code', 'parent_code', 'level', 'name', 'sort_order', 'required_count'] as const;
+const REQUIRED_COLUMNS = ['book_type', 'code', 'parent_code', 'level', 'name', 'sort_order'] as const;
+
+/** 段の数 */
+export const MAX_LEVEL = { cubbook: 4, challenge: 3 } as const;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** RFC 4180 の CSV を読む（ダブルクォート・改行を含むセル、BOM、CRLF に対応） */
@@ -88,7 +92,8 @@ export function parseCurriculumCsv(text: string): ParseResult {
     if (bookType !== 'cubbook' && bookType !== 'challenge') return err(`book_type は cubbook か challenge です（${bookType}）`);
     if (!col(r, 'code')) return err('code が空です');
     if (!col(r, 'name')) return err('name が空です');
-    if (![1, 2, 3].includes(level)) return err(`level は 1〜3 です（${col(r, 'level')}）`);
+    const max = MAX_LEVEL[bookType];
+    if (!Number.isInteger(level) || level < 1 || level > max) return err(`${bookType} の level は 1〜${max} です（${col(r, 'level')}）`);
     if (sort !== '' && !/^-?\d+$/.test(sort)) return err(`sort_order は整数です（${sort}）`);
     if (required !== '' && !/^\d+$/.test(required)) return err(`required_count は0以上の整数か空です（${required}）`);
     if (validFrom && !DATE.test(validFrom)) return err(`valid_from は YYYY-MM-DD です（${validFrom}）`);
@@ -97,7 +102,7 @@ export function parseCurriculumCsv(text: string): ParseResult {
       book_type: bookType,
       code: col(r, 'code'),
       parent_code: col(r, 'parent_code') || null,
-      level: level as 1 | 2 | 3,
+      level: level as CurriculumCsvRow['level'],
       name: col(r, 'name'),
       sort_order: sort === '' ? 0 : Number(sort),
       required_count: required === '' ? null : Number(required),
@@ -170,4 +175,15 @@ export function toCurriculumSql(rows: CurriculumCsvRow[]): string {
     '       excluded.required_count, excluded.valid_from, excluded.valid_to, null::timestamptz);',
     'commit;',
   ].join('\n');
+}
+
+const csvCell = (v: string | number | null) => {
+  const s = v === null ? '' : String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+/** CSV に書き出す（parseCurriculumCsv で読み戻せる形） */
+export function toCurriculumCsv(rows: CurriculumCsvRow[]): string {
+  const cols = ['book_type', 'code', 'parent_code', 'level', 'name', 'sort_order', 'required_count', 'valid_from', 'valid_to'] as const;
+  return [cols.join(','), ...rows.map((r) => cols.map((c) => csvCell(r[c])).join(','))].join('\n') + '\n';
 }

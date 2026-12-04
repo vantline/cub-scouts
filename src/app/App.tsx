@@ -7,7 +7,6 @@ import { ActivityFormPage } from '../features/activities/ActivityFormPage';
 import { AttendancePage } from '../features/attendance/AttendancePage';
 import { SyncPage } from '../features/sync/SyncPage';
 import { CurriculumHomePage } from '../features/curriculum/CurriculumHomePage';
-import { ItemCompletionPage } from '../features/curriculum/ItemCompletionPage';
 import { ScoutCurriculumPage } from '../features/curriculum/ScoutCurriculumPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
 import { RequireAuth } from './Layout';
@@ -26,7 +25,6 @@ export function App() {
             <Route path="/activities/:id/edit" element={<ActivityFormPage />} />
             <Route path="/activities/:id/attendance" element={<AttendancePage />} />
             <Route path="/curriculum" element={<CurriculumHomePage />} />
-            <Route path="/curriculum/items/:itemId" element={<ItemCompletionPage />} />
             <Route path="/curriculum/scouts/:scoutId" element={<ScoutCurriculumPage />} />
             <Route path="/reports" element={<ReportsPage />} />
           </Route>

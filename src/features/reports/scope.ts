@@ -10,20 +10,20 @@ export type ReportFilter = {
   denId: string | null;
 };
 
-export type ReportScout = { scout: Scout; den: Den | null };
+export type ReportScout = { scout: Scout; den: Den | null; rank: Enrollment['rank'] };
 
 /**
  * 照会・出力の対象スカウト：その年度の所属者（退団・上進済みも含む）を組の順・かな順で。
- * 組で絞り込める。その年度の所属が1件もなければ在籍中の全員（usedFallback）。
+ * 組で絞り込める。その年度の所属が1件もなければ在籍中の全員（usedFallback）。rank はその年度の年次。
  */
 export function reportScouts(
   input: { scouts: Scout[]; enrollments: Enrollment[]; dens: Den[] },
   filter: Pick<ReportFilter, 'fiscalYear' | 'denId'>,
 ): { rows: ReportScout[]; usedFallback: boolean } {
-  const { groups, usedFallback } = buildScoutGroups({ fiscalYear: filter.fiscalYear, ...input, includeLeft: true });
+  const { groups, usedFallback, rankByScout } = buildScoutGroups({ fiscalYear: filter.fiscalYear, ...input, includeLeft: true });
   const rows = groups
     .filter((g) => !filter.denId || g.den?.id === filter.denId)
-    .flatMap((g) => g.scouts.map((scout) => ({ scout, den: g.den })));
+    .flatMap((g) => g.scouts.map((scout) => ({ scout, den: g.den, rank: rankByScout.get(scout.id) ?? null })));
   return { rows, usedFallback };
 }
 

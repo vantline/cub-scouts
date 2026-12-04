@@ -1,29 +1,28 @@
 /**
  * 出欠登録の名簿と集計（純粋関数）。
- * 画面表示と、のちの出欠照会・Excel出力で共有する（CLAUDE.md 方針7）。
+ * 画面表示と、出欠照会・Excel出力で共有する（CLAUDE.md 方針7）。
  */
 import type { Activity, Attendance, Den, Enrollment, Scout } from '../../db/db';
 
 export type AttendanceStatus = Attendance['status'];
 
-export const ATTENDANCE_STATUSES: readonly AttendanceStatus[] = ['present', 'absent_notified', 'absent'];
+export const ATTENDANCE_STATUSES: readonly AttendanceStatus[] = ['present', 'absent', 'excused', 'late', 'early_leave'];
 
 export const ATTENDANCE_LABELS: Record<AttendanceStatus, string> = {
   present: '出席',
-  absent_notified: '欠席（連絡あり）',
-  absent: '欠席（連絡なし）',
+  absent: '欠席',
+  excused: '公休',
+  late: '遅刻',
+  early_leave: '早退',
 };
 
-/** タップで切り替える順序：未入力 → 出席 → 欠席（連絡あり） → 欠席（連絡なし） → 出席 … */
-export function nextStatus(current: AttendanceStatus | null): AttendanceStatus {
-  switch (current) {
-    case 'present':
-      return 'absent_notified';
-    case 'absent_notified':
-      return 'absent';
-    default:
-      return 'present';
-  }
+/** 出席に数える状態（遅刻・早退も出席） */
+export const ATTENDED_STATUSES: ReadonlySet<AttendanceStatus> = new Set(['present', 'late', 'early_leave']);
+
+/** 古い版の値（absent_notified など）が端末に残っていても扱えるようにする。知らない値は欠席とみなす */
+export function normalizeStatus(status: string | null | undefined): AttendanceStatus | null {
+  if (status == null) return null;
+  return (ATTENDANCE_STATUSES as readonly string[]).includes(status) ? (status as AttendanceStatus) : 'absent';
 }
 
 export type RosterRow = {
@@ -47,7 +46,7 @@ export type Roster = {
 };
 
 export type RosterInput = {
-  activity: Pick<Activity, 'id' | 'target_den_id'>;
+  activity: Pick<Activity, 'id'>;
   fiscalYear: number;
   scouts: Scout[];
   enrollments: Enrollment[];
@@ -61,7 +60,7 @@ const byKana = (a: RosterRow, b: RosterRow) =>
 
 /**
  * 活動の名簿を作る。
- * - その年度の所属があれば、所属しているスカウト（対象の組が指定されていればその組だけ）
+ * - その年度の所属があれば、所属しているスカウト全員（活動の「対象」は廃止したので組では絞り込まない）
  *   ※ 過去の活動で後から退団したスカウトも表示するため、status では絞り込まない
  * - その年度の所属が1件もなければ、在籍中（status = active）の全員
  * - どちらの場合も、この活動に出欠が記録済みのスカウトは必ず含める（組の変更などで消えないように）
@@ -76,12 +75,11 @@ export function buildRoster(input: RosterInput): Roster {
   );
 
   const usedFallback = yearEnrollments.length === 0;
-  const target = input.activity.target_den_id;
   const ids = new Set<string>();
   if (usedFallback) {
     for (const s of scoutsById.values()) if (s.status === 'active') ids.add(s.id);
   } else {
-    for (const e of yearEnrollments) if (!target || e.den_id === target) ids.add(e.scout_id);
+    for (const e of yearEnrollments) ids.add(e.scout_id);
   }
   for (const scoutId of attendanceByScout.keys()) ids.add(scoutId);
 
@@ -91,7 +89,7 @@ export function buildRoster(input: RosterInput): Roster {
     if (!scout) continue;
     const denId = enrollmentByScout.get(id)?.den_id ?? null;
     const attendance = attendanceByScout.get(id) ?? null;
-    rows.push({ scout, den: (denId && densById.get(denId)) || null, attendance, status: attendance?.status ?? null });
+    rows.push({ scout, den: (denId && densById.get(denId)) || null, attendance, status: normalizeStatus(attendance?.status) });
   }
   rows.sort(byKana);
 
@@ -112,7 +110,7 @@ export function buildRoster(input: RosterInput): Roster {
 }
 
 export function countStatuses(rows: Pick<RosterRow, 'status'>[]): AttendanceCounts {
-  const counts: AttendanceCounts = { present: 0, absent_notified: 0, absent: 0, none: 0, total: rows.length };
+  const counts: AttendanceCounts = { present: 0, absent: 0, excused: 0, late: 0, early_leave: 0, none: 0, total: rows.length };
   for (const r of rows) counts[r.status ?? 'none']++;
   return counts;
 }
@@ -123,7 +121,7 @@ export type ScoutGroup = { den: Den | null; scouts: Scout[] };
  * 年度の組ごとのスカウト一覧（履修登録などで使う）。
  * - その年度の所属があれば、所属している在籍中のスカウトを組ごとに
  * - 所属が1件もなければ、在籍中の全員を「組未設定」として
- * 組は sort_order 順、組の中はふりがな順。組未設定は最後。
+ * 組は sort_order 順、組の中はふりがな順。組未設定は最後。rankByScout はその年度の年次（課程）。
  * includeLeft = true なら、所属があるスカウトは退団・上進済みでも含める（過去の年度の照会用）。
  */
 export function buildScoutGroups(input: {
@@ -132,7 +130,7 @@ export function buildScoutGroups(input: {
   enrollments: Enrollment[];
   dens: Den[];
   includeLeft?: boolean;
-}): { groups: ScoutGroup[]; usedFallback: boolean } {
+}): { groups: ScoutGroup[]; usedFallback: boolean; rankByScout: Map<string, Enrollment['rank']> } {
   const densById = new Map(input.dens.filter(alive).map((d) => [d.id, d]));
   const yearEnrollments = input.enrollments.filter((e) => alive(e) && e.fiscal_year === input.fiscalYear);
   const usedFallback = yearEnrollments.length === 0;
@@ -158,5 +156,6 @@ export function buildScoutGroups(input: {
   for (const g of groups) {
     g.scouts.sort((a, b) => a.name_kana.localeCompare(b.name_kana, 'ja') || a.id.localeCompare(b.id));
   }
-  return { groups, usedFallback };
+  const rankByScout = new Map(yearEnrollments.map((e) => [e.scout_id, e.rank]));
+  return { groups, usedFallback, rankByScout };
 }

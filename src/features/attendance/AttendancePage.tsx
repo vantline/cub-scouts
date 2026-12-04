@@ -6,25 +6,31 @@ import { saveRow, saveRows } from '../../db/write';
 import { fiscalYearOf, formatDateJa } from '../../lib/dates';
 import { attendanceId } from '../../lib/uuid';
 import { Button, Notice } from '../../app/ui';
-import { ACTIVITY_KIND_LABELS } from '../activities/labels';
+import { activityKindLabel } from '../activities/labels';
 import { useMyMember } from '../members/useMyMember';
-import { ATTENDANCE_LABELS, buildRoster, nextStatus, type AttendanceStatus, type RosterRow } from './roster';
+import { ATTENDANCE_LABELS, buildRoster, type AttendanceStatus, type RosterRow } from './roster';
 
+/** 選ばれているときの色 */
 const STATUS_STYLE: Record<AttendanceStatus | 'none', string> = {
   present: 'bg-green-600 text-white border-green-600',
-  absent_notified: 'bg-amber-400 text-amber-950 border-amber-400',
+  late: 'bg-teal-500 text-white border-teal-500',
+  early_leave: 'bg-sky-500 text-white border-sky-500',
+  excused: 'bg-amber-400 text-amber-950 border-amber-400',
   absent: 'bg-red-600 text-white border-red-600',
   none: 'bg-white text-gray-500 border-gray-300 border-dashed',
 };
 
-const SHORT_LABEL: Record<AttendanceStatus | 'none', string> = {
-  present: '出席',
-  absent_notified: '欠席・連絡あり',
-  absent: '欠席・連絡なし',
-  none: '未入力',
+/** ボタンの並び（左ほどよく使う） */
+const BUTTON_ORDER: readonly AttendanceStatus[] = ['present', 'absent', 'excused', 'late', 'early_leave'];
+const BUTTON_LABEL: Record<AttendanceStatus, string> = {
+  present: '出',
+  absent: '欠',
+  excused: '公',
+  late: '遅',
+  early_leave: '早',
 };
 
-/** 出欠登録（スマホ）。タップで 出席 → 欠席（連絡あり） → 欠席（連絡なし） と切り替わる */
+/** 出欠登録（スマホ）。1人ごとに 出・欠・公・遅・早 のボタンを並べ、1回のタップで決める */
 export function AttendancePage() {
   const { id = '' } = useParams();
   const me = useMyMember();
@@ -59,7 +65,6 @@ function AttendanceSheet({ activity, startMonth }: { activity: Activity; startMo
     [data, activity, fiscalYear],
   );
   const [bulkBusy, setBulkBusy] = useState(false);
-  const targetDen = data?.dens.find((d) => d.id === activity.target_den_id);
 
   const record = (row: RosterRow, status: AttendanceStatus) =>
     saveRow('attendances', {
@@ -94,8 +99,7 @@ function AttendanceSheet({ activity, startMonth }: { activity: Activity; startMo
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="text-sm text-gray-600">
-            {formatDateJa(activity.held_on)}・{ACTIVITY_KIND_LABELS[activity.kind]}
-            {activity.target_den_id ? `・${targetDen?.name ?? '組'}` : '・隊全体'}
+            {formatDateJa(activity.held_on)}・{activityKindLabel(activity.kind)}
           </div>
           <h1 className="text-xl font-bold">{activity.title}</h1>
         </div>
@@ -109,11 +113,11 @@ function AttendanceSheet({ activity, startMonth }: { activity: Activity; startMo
       ) : (
         <>
           <div className="sticky top-[49px] z-[5] -mx-4 space-y-2 border-b border-gray-200 bg-gray-50/95 px-4 py-2 backdrop-blur">
-            <div className="grid grid-cols-4 gap-1 text-center text-xs">
-              {(['present', 'absent_notified', 'absent', 'none'] as const).map((k) => (
-                <div key={k} className={`rounded-md border px-1 py-1 ${STATUS_STYLE[k]}`}>
+            <div className="grid grid-cols-6 gap-1 text-center text-xs">
+              {([...BUTTON_ORDER, 'none'] as const).map((k) => (
+                <div key={k} className={`rounded-md border px-0.5 py-1 ${STATUS_STYLE[k]}`}>
                   <div className="font-bold">{roster.counts[k]}</div>
-                  <div>{SHORT_LABEL[k]}</div>
+                  <div>{k === 'none' ? '未入力' : ATTENDANCE_LABELS[k]}</div>
                 </div>
               ))}
             </div>
@@ -138,23 +142,35 @@ function AttendanceSheet({ activity, startMonth }: { activity: Activity; startMo
               )}
               <ul className="space-y-1">
                 {g.rows.map((row) => (
-                  <li key={row.scout.id}>
-                    <button
-                      type="button"
-                      onClick={() => void record(row, nextStatus(row.status))}
-                      className="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-3 py-2 text-left active:bg-gray-100"
-                      aria-label={`${row.scout.name}：${row.status ? ATTENDANCE_LABELS[row.status] : '未入力'}。タップで切り替え`}
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-base font-medium">{row.scout.name}</span>
-                        <span className="block truncate text-xs text-gray-500">{row.scout.name_kana}</span>
-                      </span>
-                      <span
-                        className={`shrink-0 rounded-lg border px-3 py-1.5 text-sm font-bold ${STATUS_STYLE[row.status ?? 'none']}`}
-                      >
-                        {SHORT_LABEL[row.status ?? 'none']}
-                      </span>
-                    </button>
+                  <li
+                    key={row.scout.id}
+                    className="flex min-h-14 items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-base font-medium">{row.scout.name}</span>
+                      <span className="block truncate text-xs text-gray-500">{row.scout.name_kana}</span>
+                    </span>
+                    <span role="group" aria-label={`${row.scout.name}の出欠`} className="flex shrink-0 gap-1">
+                      {BUTTON_ORDER.map((k) => {
+                        const selected = row.status === k;
+                        return (
+                          <button
+                            key={k}
+                            type="button"
+                            aria-pressed={selected}
+                            aria-label={ATTENDANCE_LABELS[k]}
+                            onClick={() => {
+                              if (!selected) void record(row, k);
+                            }}
+                            className={`h-10 w-10 rounded-lg border text-sm font-bold ${
+                              selected ? STATUS_STYLE[k] : 'border-gray-300 bg-white text-gray-500 active:bg-gray-100'
+                            }`}
+                          >
+                            {BUTTON_LABEL[k]}
+                          </button>
+                        );
+                      })}
+                    </span>
                   </li>
                 ))}
               </ul>

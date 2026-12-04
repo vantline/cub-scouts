@@ -1,39 +1,49 @@
 /**
- * ブック履修状況照会の集計（純粋関数）。画面のマトリクスと Excel の「カブブック進捗」「チャレンジ章」で共有する。
+ * ブック履修状況照会の集計（純粋関数）。画面のマトリクスと Excel の「カブブック」「チャレンジ章」で共有する。
+ *
+ * - カブブック：年次（くま・しか・うさぎ）ごとの表。スカウトはその年度の年次の表に入り、列はその年次の細目
+ * - チャレンジ章：全員の表。列は課目（＝章）
  */
 import type { Award, Completion, CurriculumItem, Den, Enrollment, Scout } from '../../db/db';
-import { buildForest, leavesOf, type BookType, type TreeNode } from '../curriculum/tree';
+import { buildForest, RANK_LABELS, RANKS, rankRoot, unitsOf, type BookType, type Rank, type TreeNode } from '../curriculum/tree';
 import { clampPeriod, reportScouts, type ReportFilter } from './scope';
 
 export type CurriculumColumn = {
-  /** 末端の細目 */
-  leaf: TreeNode;
-  /** その細目が属する課程・章（level 1） */
-  root: TreeNode;
+  /** 完了を記録する項目（カブブックは細目、チャレンジ章は課目） */
+  unit: TreeNode;
+  /** 見出しでまとめる親（カブブックは課目、チャレンジ章は分類） */
+  group: TreeNode;
 };
-
-export type RootProgress = { done: number; total: number; award: Award | null };
 
 export type CurriculumReportRow = {
   scout: Scout;
   den: Den | null;
-  /** 細目 id → 完了記録（期間内に完了したものだけ） */
+  /** 項目 id → 完了記録（期間の末日までに完了したもの） */
   completions: Map<string, Completion>;
-  /** 課程・章の id → 進捗と修了記録 */
-  roots: Map<string, RootProgress>;
   done: number;
   total: number;
-  /** 達成率 = 完了した細目 ÷ 細目の数。細目が0なら null */
+  /** 達成率 = 完了 ÷ 項目の数。項目が0なら null */
   rate: number | null;
+  /** カブブックの課程（年次）の修了記録 */
+  award: Award | null;
+};
+
+export type CurriculumSection = {
+  key: string;
+  /** 表の名前（「くま」など。チャレンジ章は「チャレンジ章」） */
+  title: string;
+  /** カブブックの年次。年次が未設定のスカウトの表は null */
+  rank: Rank | null;
+  groups: TreeNode[];
+  columns: CurriculumColumn[];
+  rows: CurriculumReportRow[];
+  /** 項目 id → 完了人数（この表の行のうち） */
+  doneByUnit: Map<string, number>;
 };
 
 export type CurriculumReport = {
   bookType: BookType;
-  roots: TreeNode[];
-  columns: CurriculumColumn[];
-  rows: CurriculumReportRow[];
-  /** 細目 id → 完了人数（表示している行のうち） */
-  doneByLeaf: Map<string, number>;
+  sections: CurriculumSection[];
   usedFallback: boolean;
 };
 
@@ -49,61 +59,64 @@ export type CurriculumReportInput = ReportFilter & {
   awards: Award[];
 };
 
+/** カブブックの表の並び（上の年次から。ブック履修の入口と同じ） */
+export const RANK_ORDER: readonly Rank[] = [...RANKS].reverse();
+
 /**
- * スカウト × 細目 のマトリクスと、課程・章ごとの進捗。
- * - 項目：論理削除されておらず、有効期間が照会の期間と重なるもの（年度の途中で廃止された細目も出す）
+ * - 項目：論理削除されておらず、有効期間が照会の期間と重なるもの（年度の途中で廃止された項目も出す）
  * - 完了：期間の末日までに完了したもの（期間の開始日より前の完了も含める＝その時点での達成状況）
- * - 修了：課程・章ごとの awards（手動記録）をそのまま出す
+ * - 修了：カブブックの年次ごとの awards（手動記録）をそのまま出す
  */
 export function buildCurriculumReport(input: CurriculumReportInput): CurriculumReport {
   const [from, to] = clampPeriod(input.yearStart, input.yearEnd, input.from, input.to);
   const items = input.items.filter((i) => (!i.valid_from || i.valid_from <= to) && (!i.valid_to || i.valid_to >= from));
-  const roots = buildForest(items, { bookType: input.bookType });
-  const columns = roots.flatMap((root) => leavesOf(root).map((leaf) => ({ leaf, root })));
-  const leafIds = new Set(columns.map((c) => c.leaf.item.id));
-  const rootIds = new Set(roots.map((r) => r.item.id));
+  const forest = buildForest(items, { bookType: input.bookType });
 
   const completionsByScout = new Map<string, Map<string, Completion>>();
   for (const c of input.completions) {
-    if (c.deleted_at !== null || !leafIds.has(c.item_id) || c.completed_on > to) continue;
+    if (c.deleted_at !== null || c.completed_on > to) continue;
     let m = completionsByScout.get(c.scout_id);
     if (!m) completionsByScout.set(c.scout_id, (m = new Map()));
     m.set(c.item_id, c);
   }
   const awardsByScout = new Map<string, Map<string, Award>>();
   for (const a of input.awards) {
-    if (a.deleted_at !== null || !rootIds.has(a.item_id)) continue;
+    if (a.deleted_at !== null) continue;
     let m = awardsByScout.get(a.scout_id);
     if (!m) awardsByScout.set(a.scout_id, (m = new Map()));
     m.set(a.item_id, a);
   }
 
   const { rows: scouts, usedFallback } = reportScouts(input, input);
-  const doneByLeaf = new Map([...leafIds].map((id) => [id, 0]));
-  const rows = scouts.map(({ scout, den }): CurriculumReportRow => {
-    const completions = completionsByScout.get(scout.id) ?? new Map<string, Completion>();
-    const awards = awardsByScout.get(scout.id);
-    const rootMap = new Map<string, RootProgress>(
-      roots.map((r) => [r.item.id, { done: 0, total: 0, award: awards?.get(r.item.id) ?? null }]),
-    );
-    for (const { leaf, root } of columns) {
-      const p = rootMap.get(root.item.id)!;
-      p.total++;
-      if (completions.has(leaf.item.id)) {
-        p.done++;
-        doneByLeaf.set(leaf.item.id, (doneByLeaf.get(leaf.item.id) ?? 0) + 1);
-      }
-    }
-    const done = completions.size;
-    return {
-      scout,
-      den,
-      completions,
-      roots: rootMap,
-      done,
-      total: columns.length,
-      rate: columns.length === 0 ? null : done / columns.length,
-    };
-  });
-  return { bookType: input.bookType, roots, columns, rows, doneByLeaf, usedFallback };
+
+  const section = (key: string, title: string, rank: Rank | null, roots: TreeNode[], members: typeof scouts): CurriculumSection => {
+    const columns = roots.flatMap((root) => unitsOf(root).map((unit) => ({ unit, group: unit.parent ?? unit })));
+    const groups = [...new Set(columns.map((c) => c.group))];
+    const unitIds = new Set(columns.map((c) => c.unit.item.id));
+    const doneByUnit = new Map([...unitIds].map((id) => [id, 0]));
+    const rows = members.map(({ scout, den }): CurriculumReportRow => {
+      const all = completionsByScout.get(scout.id);
+      const completions = new Map([...(all ?? [])].filter(([itemId]) => unitIds.has(itemId)));
+      for (const id of completions.keys()) doneByUnit.set(id, (doneByUnit.get(id) ?? 0) + 1);
+      const award = rank && roots[0] ? (awardsByScout.get(scout.id)?.get(roots[0].item.id) ?? null) : null;
+      const total = columns.length;
+      return { scout, den, completions, done: completions.size, total, rate: total === 0 ? null : completions.size / total, award };
+    });
+    return { key, title, rank, groups, columns, rows, doneByUnit };
+  };
+
+  if (input.bookType === 'challenge') {
+    return { bookType: 'challenge', sections: [section('challenge', 'チャレンジ章', null, forest, scouts)], usedFallback };
+  }
+
+  const sections: CurriculumSection[] = [];
+  for (const rank of RANK_ORDER) {
+    const members = scouts.filter((s) => s.rank === rank);
+    if (members.length === 0) continue;
+    const root = rankRoot(forest, rank);
+    sections.push(section(rank, RANK_LABELS[rank], rank, root ? [root] : [], members));
+  }
+  const unranked = scouts.filter((s) => !s.rank);
+  if (unranked.length > 0) sections.push(section('none', '年次未設定', null, [], unranked));
+  return { bookType: 'cubbook', sections, usedFallback };
 }

@@ -2,7 +2,7 @@
  * 出欠照会の集計（純粋関数）。画面のマトリクスと Excel の「出欠表」で共有する（CLAUDE.md 方針7）。
  */
 import type { Activity, Attendance, Den, Enrollment, Scout } from '../../db/db';
-import type { AttendanceStatus } from '../attendance/roster';
+import { ATTENDANCE_STATUSES, ATTENDED_STATUSES, normalizeStatus, type AttendanceStatus } from '../attendance/roster';
 import { clampPeriod, reportScouts, type ReportFilter } from './scope';
 
 export type AttendanceReportRow = {
@@ -10,22 +10,23 @@ export type AttendanceReportRow = {
   den: Den | null;
   /** 活動 id → 出欠（未入力は null） */
   cells: Map<string, AttendanceStatus | null>;
-  /** そのスカウトが対象の活動の id（隊全体の活動と、自分の組の活動） */
-  targetIds: Set<string>;
-  present: number;
-  absentNotified: number;
-  absent: number;
-  /** 対象の活動のうち未入力の数 */
+  /** 状態ごとの数 */
+  counts: Record<AttendanceStatus, number>;
+  /** 出席に数える数（出席・遅刻・早退） */
+  attended: number;
+  /** 未入力の数 */
   unrecorded: number;
-  /** 出席率 = 出席 ÷ 対象の活動の数。対象が0なら null */
+  /** 出席率の分母（活動の数 − 公休） */
+  denominator: number;
+  /** 出席率 = (出席・遅刻・早退) ÷ (活動の数 − 公休)。分母が0なら null */
   rate: number | null;
 };
 
 export type AttendanceReport = {
   activities: Activity[];
   rows: AttendanceReportRow[];
-  /** 活動 id → 出席人数（表示している行のうち） */
-  presentByActivity: Map<string, number>;
+  /** 活動 id → 出席人数（出席・遅刻・早退。表示している行のうち） */
+  attendedByActivity: Map<string, number>;
   usedFallback: boolean;
 };
 
@@ -43,56 +44,43 @@ export type AttendanceReportInput = ReportFilter & {
 /**
  * スカウト × 活動日 のマトリクス。
  * - 行：reportScouts（その年度の所属者。組で絞り込める）
- * - 列：年度内（さらに期間内）の活動を日付順。組で絞り込んだときは、隊全体の活動とその組の活動
- * - 出席率の分母は「そのスカウトが対象の活動の数」（他の組だけの活動は数えない）。未入力は出席に数えない
+ * - 列：年度内（さらに期間内）の活動を日付順。活動はすべて隊の全員が対象
+ * - 出席率：遅刻・早退も出席に数える。公休はその活動を分母から除く。未入力は出席に数えない（分母には入る）
  */
 export function buildAttendanceReport(input: AttendanceReportInput): AttendanceReport {
   const [from, to] = clampPeriod(input.yearStart, input.yearEnd, input.from, input.to);
   const activities = input.activities
     .filter((a) => a.deleted_at === null && a.held_on >= from && a.held_on <= to)
-    .filter((a) => !input.denId || !a.target_den_id || a.target_den_id === input.denId)
     .sort((a, b) => a.held_on.localeCompare(b.held_on) || a.title.localeCompare(b.title, 'ja') || a.id.localeCompare(b.id));
   const activityIds = new Set(activities.map((a) => a.id));
 
   const statusOf = new Map<string, AttendanceStatus>();
   for (const at of input.attendances) {
-    if (at.deleted_at === null && activityIds.has(at.activity_id)) statusOf.set(`${at.activity_id}:${at.scout_id}`, at.status);
+    const status = normalizeStatus(at.status);
+    if (at.deleted_at === null && activityIds.has(at.activity_id) && status) statusOf.set(`${at.activity_id}:${at.scout_id}`, status);
   }
 
   const { rows: scouts, usedFallback } = reportScouts(input, input);
-  const presentByActivity = new Map(activities.map((a) => [a.id, 0]));
+  const attendedByActivity = new Map(activities.map((a) => [a.id, 0]));
   const rows = scouts.map(({ scout, den }): AttendanceReportRow => {
     const cells = new Map<string, AttendanceStatus | null>();
-    const targetIds = new Set<string>();
-    let present = 0;
-    let absentNotified = 0;
-    let absent = 0;
+    const counts = Object.fromEntries(ATTENDANCE_STATUSES.map((s) => [s, 0])) as Record<AttendanceStatus, number>;
     let unrecorded = 0;
     for (const a of activities) {
       const status = statusOf.get(`${a.id}:${scout.id}`) ?? null;
       cells.set(a.id, status);
-      const target = !a.target_den_id || a.target_den_id === den?.id;
-      if (target) targetIds.add(a.id);
-      if (status === 'present') {
-        present++;
-        presentByActivity.set(a.id, (presentByActivity.get(a.id) ?? 0) + 1);
-      } else if (status === 'absent_notified') absentNotified++;
-      else if (status === 'absent') absent++;
-      else if (target) unrecorded++;
+      if (status === null) {
+        unrecorded++;
+        continue;
+      }
+      counts[status]++;
+      if (ATTENDED_STATUSES.has(status)) attendedByActivity.set(a.id, (attendedByActivity.get(a.id) ?? 0) + 1);
     }
-    return {
-      scout,
-      den,
-      cells,
-      targetIds,
-      present,
-      absentNotified,
-      absent,
-      unrecorded,
-      rate: targetIds.size === 0 ? null : present / targetIds.size,
-    };
+    const attended = counts.present + counts.late + counts.early_leave;
+    const denominator = activities.length - counts.excused;
+    return { scout, den, cells, counts, attended, unrecorded, denominator, rate: denominator === 0 ? null : attended / denominator };
   });
-  return { activities, rows, presentByActivity, usedFallback };
+  return { activities, rows, attendedByActivity, usedFallback };
 }
 
 /** 割合の表示（'83%'、分母が0なら '―'） */
@@ -103,6 +91,8 @@ export function formatRate(rate: number | null): string {
 /** マトリクスのセルに出す短い記号 */
 export const ATTENDANCE_MARKS: Record<AttendanceStatus, string> = {
   present: '○',
-  absent_notified: '△',
   absent: '×',
+  excused: '公',
+  late: '遅',
+  early_leave: '早',
 };

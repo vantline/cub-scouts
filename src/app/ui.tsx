@@ -60,3 +60,31 @@ export function Notice({ tone = 'info', children }: { tone?: 'info' | 'warn' | '
   }[tone];
   return <div className={`rounded-lg border px-3 py-2 text-sm ${color}`}>{children}</div>;
 }
+
+/** タブ風の切り替え（2〜4択） */
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T;
+  options: [T, string][];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div className="grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-gray-200 p-1" role="tablist">
+      {options.map(([v, label]) => (
+        <button
+          key={v}
+          type="button"
+          role="tab"
+          aria-selected={v === value}
+          onClick={() => onChange(v)}
+          className={`min-h-10 rounded-lg text-sm font-medium ${v === value ? 'bg-white shadow-sm' : 'text-gray-600'}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}

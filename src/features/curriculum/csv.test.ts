@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createTestDb } from '../../../supabase/tests/pglite';
 import { curriculumItemId } from '../../lib/uuid';
-import { parseCsv, parseCurriculumCsv, toCurriculumSql } from './csv';
+import { parseCsv, parseCurriculumCsv, toCurriculumCsv, toCurriculumSql } from './csv';
 
 const HEADER = 'book_type,code,parent_code,level,name,sort_order,required_count,valid_from,valid_to';
 const csv = (...lines: string[]) => [HEADER, ...lines].join('\r\n') + '\r\n';
@@ -61,14 +61,14 @@ describe('parseCurriculumCsv', () => {
         'cubbook,U,,1,重複,1,,,',
         'cubbook,V,U,1,level1に親,1,,,',
         'cubbook,W,,1,必要数多すぎ,1,3,,',
-        'cubbook,Y,,4,x,1,,,',
+        'challenge,Y,,4,x,1,,,',
         'cubbook,Z1,,1,x,1,,2026/04/01,',
       ),
     );
     expect(errors).toEqual(
       expect.arrayContaining([
         expect.stringMatching(/^3行目：book_type/),
-        expect.stringMatching(/^10行目：level/),
+        expect.stringMatching(/^10行目：challenge の level は 1〜3/),
         expect.stringMatching(/^11行目：valid_from/),
         'code「U-1」：level 2 には parent_code が必要です',
         'code「U-2」：親「Z」が CSV にありません',
@@ -78,6 +78,19 @@ describe('parseCurriculumCsv', () => {
         'code「W」：required_count（3）が子の数（0）より多いです',
       ]),
     );
+  });
+
+  it('カブブックは4段（年次・分類・課目・細目）まで', () => {
+    const { errors } = parseCurriculumCsv(
+      csv('cubbook,U,,1,うさぎ,1,,,', 'cubbook,U-1,U,2,分類,1,,,', 'cubbook,U-1-1,U-1,3,課目,1,,,', 'cubbook,U-1-1-1,U-1-1,4,細目,1,,,'),
+    );
+    expect(errors).toEqual([]);
+  });
+
+  it('toCurriculumCsv で書き出したものを読み戻せる（カンマ・改行・引用符を含む）', () => {
+    const { rows } = parseCurriculumCsv(VALID);
+    const tricky = rows.map((r, i) => (i === 0 ? { ...r, name: 'a,b\n"c"' } : r));
+    expect(parseCurriculumCsv(toCurriculumCsv(tricky)).rows).toEqual(tricky);
   });
 
   it('book_type が違えば同じ code でもよい', () => {

@@ -40,7 +40,7 @@ function setClock(iso: string) {
   vi.setSystemTime(new Date(iso));
 }
 
-const attendance = (status: 'present' | 'absent_notified' | 'absent') => ({
+const attendance = (status: 'present' | 'excused' | 'absent') => ({
   id: ATT,
   troop_id: TROOP,
   activity_id: ACTIVITY,
@@ -168,12 +168,12 @@ describe('2端末が同じ出欠を編集した場合', () => {
     await saveRow('attendances', attendance('absent'), b.db);
     await b.engine.sync();
     setClock('2026-12-06T10:05:00Z');
-    await saveRow('attendances', attendance('absent_notified'), a.db);
+    await saveRow('attendances', attendance('excused'), a.db);
     await a.engine.sync();
     await b.engine.sync();
 
-    expect((await serverAttendance()).status).toBe('absent_notified');
-    expect((await b.db.attendances.get(ATT))?.status).toBe('absent_notified');
+    expect((await serverAttendance()).status).toBe('excused');
+    expect((await b.db.attendances.get(ATT))?.status).toBe('excused');
   });
 
   it('端末の時計が遅れていて古い扱いになった編集も、push 直後にサーバーの値へ揃う', async () => {
@@ -189,11 +189,11 @@ describe('2端末が同じ出欠を編集した場合', () => {
     await patchRow('attendances', ATT, { status: 'absent' }, a.db);
     // その前に B がさらに新しい編集を送っている
     setClock('2026-12-06T11:00:00Z');
-    await patchRow('attendances', ATT, { status: 'absent_notified' }, b.db);
+    await patchRow('attendances', ATT, { status: 'excused' }, b.db);
     await b.engine.sync();
 
     await a.engine.sync();
-    expect((await a.db.attendances.get(ATT))?.status).toBe('absent_notified');
+    expect((await a.db.attendances.get(ATT))?.status).toBe('excused');
     expect(await countPending(a.db)).toBe(0);
   });
 });
@@ -261,7 +261,7 @@ describe('pull のマージ', () => {
   it('1ページに収まらない件数でも全件取り込み、終了する', async () => {
     await pg.exec(`
       insert into activities (id, troop_id, held_on, kind, title, client_updated_at)
-      select gen_random_uuid(), '${TROOP}', '2026-12-06', 'event', 'bulk ' || g, now()
+      select gen_random_uuid(), '${TROOP}', '2026-12-06', 'group_event', 'bulk ' || g, now()
       from generate_series(1, 2500) g;
     `);
     const a = device(LEADER);

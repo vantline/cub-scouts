@@ -4,14 +4,13 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import { countPending, getLastSyncedAt } from '../../sync/queries';
 import { fiscalYearOf, fiscalYearRange, formatDateJa, todayLocal } from '../../lib/dates';
-import { Button, Field, Input, Notice, Select } from '../../app/ui';
-import { ACTIVITY_KIND_LABELS } from '../activities/labels';
+import { Button, Field, Input, Notice, Segmented, Select } from '../../app/ui';
+import { activityKindLabel } from '../activities/labels';
 import { ATTENDANCE_LABELS, type AttendanceStatus } from '../attendance/roster';
-import { Segmented } from '../curriculum/CurriculumHomePage';
-import { itemLabel, pathOf } from '../curriculum/tree';
+import { displayNo, itemLabel, pathOf, type TreeNode } from '../curriculum/tree';
 import { useMyMember } from '../members/useMyMember';
 import { ATTENDANCE_MARKS, buildAttendanceReport, formatRate, type AttendanceReport } from './attendanceReport';
-import { buildCurriculumReport, type CurriculumReport } from './curriculumReport';
+import { buildCurriculumReport, type CurriculumColumn, type CurriculumReport, type CurriculumSection } from './curriculumReport';
 import { clampPeriod, type ReportFilter } from './scope';
 import { useReportData, type ReportData } from './useReportData';
 
@@ -221,9 +220,13 @@ function NameCell({ name, kana, den }: { name: string; kana: string; den: string
 
 const MARK_STYLE: Record<AttendanceStatus, string> = {
   present: 'text-green-700 font-bold',
-  absent_notified: 'text-amber-600',
+  late: 'text-teal-700 font-bold',
+  early_leave: 'text-sky-700 font-bold',
+  excused: 'text-amber-600',
   absent: 'text-red-600',
 };
+
+const COUNT_COLUMNS = ['present', 'late', 'early_leave', 'absent', 'excused'] as const;
 
 function AttendanceMatrix({ report }: { report: AttendanceReport }) {
   if (report.rows.length === 0) return <Notice tone="warn">表示するスカウトがいません。</Notice>;
@@ -235,13 +238,16 @@ function AttendanceMatrix({ report }: { report: AttendanceReport }) {
           <tr>
             <th className={`${th} ${stickyCol} bg-gray-100`}>氏名</th>
             {report.activities.map((a) => (
-              <th key={a.id} className={`${th} min-w-12`} title={`${formatDateJa(a.held_on)} ${ACTIVITY_KIND_LABELS[a.kind]}：${a.title}`}>
+              <th key={a.id} className={`${th} min-w-12`} title={`${formatDateJa(a.held_on)} ${activityKindLabel(a.kind)}：${a.title}`}>
                 <span className="block whitespace-nowrap">{formatDateJa(a.held_on)}</span>
                 <span className="block max-w-16 truncate font-normal text-gray-500">{a.title}</span>
               </th>
             ))}
-            <th className={th}>出席</th>
-            <th className={th}>欠席</th>
+            {COUNT_COLUMNS.map((k) => (
+              <th key={k} className={th}>
+                {ATTENDANCE_LABELS[k]}
+              </th>
+            ))}
             <th className={th}>未入力</th>
             <th className={th}>出席率</th>
           </tr>
@@ -253,13 +259,16 @@ function AttendanceMatrix({ report }: { report: AttendanceReport }) {
               {report.activities.map((a) => {
                 const s = row.cells.get(a.id);
                 return (
-                  <td key={a.id} className={`${td} ${row.targetIds.has(a.id) ? '' : 'bg-gray-50 text-gray-300'}`} title={s ? ATTENDANCE_LABELS[s] : undefined}>
-                    {s ? <span className={MARK_STYLE[s]}>{ATTENDANCE_MARKS[s]}</span> : row.targetIds.has(a.id) ? '' : '－'}
+                  <td key={a.id} className={td} title={s ? ATTENDANCE_LABELS[s] : undefined}>
+                    {s && <span className={MARK_STYLE[s]}>{ATTENDANCE_MARKS[s]}</span>}
                   </td>
                 );
               })}
-              <td className={td}>{row.present}</td>
-              <td className={td}>{row.absentNotified + row.absent}</td>
+              {COUNT_COLUMNS.map((k) => (
+                <td key={k} className={td}>
+                  {row.counts[k]}
+                </td>
+              ))}
               <td className={`${td} ${row.unrecorded ? 'text-amber-700' : ''}`}>{row.unrecorded}</td>
               <td className={`${td} font-medium`}>{formatRate(row.rate)}</td>
             </tr>
@@ -270,164 +279,140 @@ function AttendanceMatrix({ report }: { report: AttendanceReport }) {
             <th className={`${th} ${stickyCol} bg-gray-100`}>出席人数</th>
             {report.activities.map((a) => (
               <td key={a.id} className={`${td} bg-gray-100`}>
-                {report.presentByActivity.get(a.id) ?? 0}
+                {report.attendedByActivity.get(a.id) ?? 0}
               </td>
             ))}
-            <td className={`${td} bg-gray-100`} colSpan={4} />
+            <td className={`${td} bg-gray-100`} colSpan={COUNT_COLUMNS.length + 2} />
           </tr>
         </tfoot>
       </MatrixFrame>
       <p className="text-xs text-gray-500">
-        ○ 出席　△ 欠席（連絡あり）　× 欠席（連絡なし）　空欄 未入力　－ 対象外（他の組の活動）。出席率は対象の活動に対する出席の割合
+        {COUNT_COLUMNS.map((k) => `${ATTENDANCE_MARKS[k]} ${ATTENDANCE_LABELS[k]}`).join('　')}　空欄 未入力。出席率は（出席・遅刻・早退）÷（活動の数 − 公休）。出席人数は遅刻・早退を含む
       </p>
     </>
   );
 }
 
 function CubbookMatrix({ report }: { report: CurriculumReport }) {
-  if (report.rows.length === 0) return <Notice tone="warn">表示するスカウトがいません。</Notice>;
-  if (report.columns.length === 0) return <Notice tone="warn">履修マスタがありません。</Notice>;
+  if (report.sections.length === 0) return <Notice tone="warn">表示するスカウトがいません。</Notice>;
+  return (
+    <div className="space-y-4">
+      {report.sections.map((section) => (
+        <section key={section.key} className="space-y-1">
+          <h2 className="font-bold">
+            {section.title}
+            <span className="ml-2 text-sm font-normal text-gray-500">{section.rows.length}人</span>
+          </h2>
+          {!section.rank ? (
+            <Notice tone="warn">年度所属に年次（うさぎ・しか・くま）が登録されていないため、細目を表示できません。</Notice>
+          ) : section.columns.length === 0 ? (
+            <Notice tone="warn">この年次の履修マスタがありません。</Notice>
+          ) : null}
+          <SectionMatrix section={section} unitHeader={(c) => displayNo(c.unit.item)} award />
+        </section>
+      ))}
+      <p className="text-xs text-gray-500">
+        ✓ 完了（期間の末日までに完了したもの）。番号は細目番号で、マウスを乗せると細目の内容、✓に乗せると完了日が出ます。「修了」「授与」は手動で記録した課程の修了
+      </p>
+    </div>
+  );
+}
+
+function ChallengeMatrix({ report }: { report: CurriculumReport }) {
+  const section = report.sections[0];
+  if (!section || section.rows.length === 0) return <Notice tone="warn">表示するスカウトがいません。</Notice>;
+  if (section.columns.length === 0) return <Notice tone="warn">履修マスタがありません。</Notice>;
   return (
     <>
-      <MatrixFrame>
-        <thead className="sticky top-0 z-[2]">
-          <tr>
-            <th rowSpan={2} className={`${th} ${stickyCol} bg-gray-100`}>
-              氏名
-            </th>
-            <th rowSpan={2} className={th}>
-              合計
-            </th>
-            {report.roots.map((root) => (
-              <th key={root.item.id} colSpan={countLeaves(report, root.item.id) + 1} className={th}>
-                {root.item.name}
-              </th>
-            ))}
-          </tr>
-          <tr>
-            {report.roots.map((root) => [
-              <th key={`${root.item.id}-sum`} className={`${th} bg-gray-200`}>
-                進捗
-              </th>,
-              ...report.columns
-                .filter((c) => c.root === root)
-                .map((c) => (
-                  <th key={c.leaf.item.id} className={`${th} max-w-20 font-normal`} title={pathOf(c.leaf).map(itemLabel).join(' › ')}>
-                    <span className="line-clamp-3">{c.leaf.item.code ?? c.leaf.item.name}</span>
-                  </th>
-                )),
-            ])}
-          </tr>
-        </thead>
-        <tbody>
-          {report.rows.map((row) => (
-            <tr key={row.scout.id}>
-              <NameCell name={row.scout.name} kana={row.scout.name_kana} den={row.den?.name ?? null} />
-              <td className={`${td} whitespace-nowrap font-medium`}>
-                {row.done}/{row.total}
-                <span className="block text-xs text-gray-500">{formatRate(row.rate)}</span>
-              </td>
-              {report.roots.map((root) => {
-                const p = row.roots.get(root.item.id)!;
-                return [
-                  <td key={`${root.item.id}-sum`} className={`${td} whitespace-nowrap bg-gray-50`}>
-                    {p.done}/{p.total}
-                    {p.award && <AwardBadge award={p.award} />}
-                  </td>,
-                  ...report.columns
-                    .filter((c) => c.root === root)
-                    .map((c) => {
-                      const comp = row.completions.get(c.leaf.item.id);
-                      return (
-                        <td key={c.leaf.item.id} className={`${td} ${comp ? 'bg-green-50 text-green-700' : ''}`} title={comp ? `${formatDateJa(comp.completed_on)} 完了` : undefined}>
-                          {comp ? '✓' : ''}
-                        </td>
-                      );
-                    }),
-                ];
-              })}
-            </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr>
-            <th className={`${th} ${stickyCol} bg-gray-100`}>完了人数</th>
-            <td className={`${td} bg-gray-100`} />
-            {report.roots.map((root) => [
-              <td key={`${root.item.id}-sum`} className={`${td} bg-gray-100`} />,
-              ...report.columns
-                .filter((c) => c.root === root)
-                .map((c) => (
-                  <td key={c.leaf.item.id} className={`${td} bg-gray-100`}>
-                    {report.doneByLeaf.get(c.leaf.item.id) ?? 0}
-                  </td>
-                )),
-            ])}
-          </tr>
-        </tfoot>
-      </MatrixFrame>
-      <p className="text-xs text-gray-500">✓ 完了（期間の末日までに完了したもの）。細目にマウスを乗せると名前、✓に乗せると完了日が出ます</p>
+      <SectionMatrix section={section} unitHeader={(c) => c.unit.item.name} />
+      <p className="text-xs text-gray-500">✓ 取得（期間の末日までに取得したもの）。✓にマウスを乗せると取得日が出ます</p>
     </>
   );
 }
 
-const countLeaves = (report: CurriculumReport, rootId: string) => report.columns.filter((c) => c.root.item.id === rootId).length;
+/** スカウト × 項目（カブブックは細目、チャレンジ章は課目）。見出しは2段（親 → 項目） */
+function SectionMatrix({
+  section,
+  unitHeader,
+  award,
+}: {
+  section: CurriculumSection;
+  unitHeader: (c: CurriculumColumn) => string;
+  award?: boolean;
+}) {
+  const span = (group: TreeNode) => section.columns.filter((c) => c.group === group).length;
+  return (
+    <MatrixFrame>
+      <thead className="sticky top-0 z-[2]">
+        <tr>
+          <th rowSpan={2} className={`${th} ${stickyCol} bg-gray-100`}>
+            氏名
+          </th>
+          <th rowSpan={2} className={th}>
+            合計
+          </th>
+          {section.groups.map((g) => (
+            <th key={g.item.id} colSpan={span(g)} className={`${th} whitespace-nowrap`} title={itemLabel(g.item)}>
+              {itemLabel(g.item)}
+            </th>
+          ))}
+        </tr>
+        <tr>
+          {section.columns.map((c) => (
+            <th key={c.unit.item.id} className={`${th} max-w-24 font-normal`} title={pathOf(c.unit).map(itemLabel).join(' › ')}>
+              <span className="line-clamp-3">{unitHeader(c)}</span>
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {section.rows.map((row) => (
+          <tr key={row.scout.id}>
+            <NameCell name={row.scout.name} kana={row.scout.name_kana} den={row.den?.name ?? null} />
+            <td className={`${td} whitespace-nowrap font-medium`}>
+              {row.done}/{row.total}
+              <span className="block text-xs text-gray-500">{formatRate(row.rate)}</span>
+              {award && row.award && <AwardBadge award={row.award} />}
+            </td>
+            {section.columns.map((c) => {
+              const comp = row.completions.get(c.unit.item.id);
+              return (
+                <td
+                  key={c.unit.item.id}
+                  className={`${td} ${comp ? 'bg-green-50 text-green-700' : ''}`}
+                  title={comp ? formatDateJa(comp.completed_on) : undefined}
+                >
+                  {comp ? '✓' : ''}
+                </td>
+              );
+            })}
+          </tr>
+        ))}
+      </tbody>
+      {section.columns.length > 0 && (
+        <tfoot>
+          <tr>
+            <th className={`${th} ${stickyCol} bg-gray-100`}>人数</th>
+            <td className={`${td} bg-gray-100`} />
+            {section.columns.map((c) => (
+              <td key={c.unit.item.id} className={`${td} bg-gray-100`}>
+                {section.doneByUnit.get(c.unit.item.id) ?? 0}
+              </td>
+            ))}
+          </tr>
+        </tfoot>
+      )}
+    </MatrixFrame>
+  );
+}
 
 function AwardBadge({ award }: { award: { completed_on: string | null; awarded_on: string | null } }) {
   const label = award.awarded_on ? '授与' : award.completed_on ? '修了' : null;
   if (!label) return null;
   const date = award.awarded_on ?? award.completed_on!;
   return (
-    <span className="ml-1 rounded bg-blue-800 px-1 text-xs text-white" title={`${label} ${formatDateJa(date)}`}>
+    <span className="mt-0.5 block rounded bg-blue-800 px-1 text-xs text-white" title={`${label} ${formatDateJa(date)}`}>
       {label}
     </span>
-  );
-}
-
-function ChallengeMatrix({ report }: { report: CurriculumReport }) {
-  if (report.rows.length === 0) return <Notice tone="warn">表示するスカウトがいません。</Notice>;
-  if (report.roots.length === 0) return <Notice tone="warn">履修マスタがありません。</Notice>;
-  return (
-    <>
-      <MatrixFrame>
-        <thead className="sticky top-0 z-[2]">
-          <tr>
-            <th className={`${th} ${stickyCol} bg-gray-100`}>氏名</th>
-            {report.roots.map((root) => (
-              <th key={root.item.id} className={`${th} min-w-20`}>
-                {root.item.name}
-                {root.item.required_count !== null && (
-                  <span className="block font-normal text-gray-500">必要{root.item.required_count}</span>
-                )}
-              </th>
-            ))}
-            <th className={th}>修了</th>
-          </tr>
-        </thead>
-        <tbody>
-          {report.rows.map((row) => {
-            let awarded = 0;
-            const cells = report.roots.map((root) => {
-              const p = row.roots.get(root.item.id)!;
-              if (p.award?.completed_on || p.award?.awarded_on) awarded++;
-              return (
-                <td key={root.item.id} className={`${td} whitespace-nowrap ${p.done > 0 ? 'bg-green-50' : ''}`}>
-                  {p.done}/{p.total}
-                  {p.award && <AwardBadge award={p.award} />}
-                </td>
-              );
-            });
-            return (
-              <tr key={row.scout.id}>
-                <NameCell name={row.scout.name} kana={row.scout.name_kana} den={row.den?.name ?? null} />
-                {cells}
-                <td className={`${td} font-medium`}>{awarded}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </MatrixFrame>
-      <p className="text-xs text-gray-500">完了した細目の数／細目の数。「修了」「授与」は手動で記録したもの</p>
-    </>
   );
 }

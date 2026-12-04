@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type Activity, type Den } from '../../db/db';
+import { db, type Activity } from '../../db/db';
 import { formatDateJa, todayLocal } from '../../lib/dates';
 import { useSyncStatus } from '../../sync';
 import { Card, Notice } from '../../app/ui';
-import { ACTIVITY_KIND_LABELS } from '../activities/labels';
+import { activityKindLabel } from '../activities/labels';
 import { useMyMember } from '../members/useMyMember';
 
 const PAST_LIMIT = 20;
@@ -36,8 +36,7 @@ function ActivityList({ troopId, troopName }: { troopId: string; troopName: stri
   const today = todayLocal();
   const data = useLiveQuery(async () => {
     const activities = (await db.activities.where('troop_id').equals(troopId).toArray()).filter((a) => a.deleted_at === null);
-    const dens = new Map((await db.dens.where('troop_id').equals(troopId).toArray()).map((d) => [d.id, d]));
-    return { activities, dens };
+    return { activities };
   }, [troopId]);
 
   if (!data) return null;
@@ -73,13 +72,13 @@ function ActivityList({ troopId, troopName }: { troopId: string; troopName: stri
           </Link>
         ))}
       </div>
-      <Section title="今日・これから" activities={upcoming} dens={data.dens} today={today} empty="予定されている活動はありません" />
-      <Section title="最近の活動" activities={past} dens={data.dens} today={today} empty="まだ活動がありません" />
+      <Section title="今日・これから" activities={upcoming} today={today} empty="予定されている活動はありません" />
+      <Section title="最近の活動" activities={past} today={today} empty="まだ活動がありません" />
     </div>
   );
 }
 
-function Section(props: { title: string; activities: Activity[]; dens: Map<string, Den>; today: string; empty: string }) {
+function Section(props: { title: string; activities: Activity[]; today: string; empty: string }) {
   return (
     <section className="space-y-2">
       <h2 className="text-sm font-bold text-gray-600">{props.title}</h2>
@@ -94,12 +93,7 @@ function Section(props: { title: string; activities: Activity[]; dens: Map<strin
                   <span className={`font-bold ${a.held_on === props.today ? 'text-blue-800' : ''}`}>
                     {formatDateJa(a.held_on, props.today)}
                   </span>
-                  <span className="rounded bg-gray-100 px-1.5 text-xs text-gray-700">{ACTIVITY_KIND_LABELS[a.kind]}</span>
-                  {a.target_den_id && (
-                    <span className="rounded bg-blue-50 px-1.5 text-xs text-blue-800">
-                      {props.dens.get(a.target_den_id)?.name ?? '組'}
-                    </span>
-                  )}
+                  <span className="rounded bg-gray-100 px-1.5 text-xs text-gray-700">{activityKindLabel(a.kind)}</span>
                 </div>
                 <div className="mt-1">{a.title}</div>
                 {a.place && <div className="text-sm text-gray-500">{a.place}</div>}

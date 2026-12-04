@@ -82,7 +82,7 @@ export type Database = {
       activities: Row<
         Sync & {
           held_on: string;
-          kind: 'troop_meeting' | 'den_meeting' | 'camp' | 'event' | 'other';
+          kind: 'troop_meeting' | 'den_meeting' | 'group_event' | 'district_event';
           title: string;
           place: string | null;
           target_den_id: string | null;
@@ -93,7 +93,7 @@ export type Database = {
         Sync & {
           activity_id: string;
           scout_id: string;
-          status: 'present' | 'absent_notified' | 'absent';
+          status: 'present' | 'absent' | 'excused' | 'late' | 'early_leave';
           note: string | null;
         }
       >;
