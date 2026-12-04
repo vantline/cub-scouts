@@ -18,3 +18,10 @@ export const awardId = (scoutId: string, itemId: string) =>
   v5(`award:${scoutId}:${itemId}`, APP_UUID_NAMESPACE);
 export const enrollmentId = (scoutId: string, fiscalYear: number) =>
   v5(`enrollment:${scoutId}:${fiscalYear}`, APP_UUID_NAMESPACE);
+
+/**
+ * 履修マスタの決定的ID。CSV の (book_type, code) から作るので、同じ CSV を何度取り込んでも同じ行になる。
+ * （curriculum_items はサーバー側で作るが、CSV の再取り込みで更新できるようにクライアントと同じ方式にする）
+ */
+export const curriculumItemId = (bookType: string, code: string) =>
+  v5(`curriculum:${bookType}:${code}`, APP_UUID_NAMESPACE);

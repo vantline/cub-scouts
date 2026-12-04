@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Attendance, Den, Enrollment, Scout } from '../../db/db';
-import { buildRoster, countStatuses, nextStatus } from './roster';
+import { buildRoster, buildScoutGroups, countStatuses, nextStatus } from './roster';
 
 const T = 'troop';
 const base = { troop_id: T, client_updated_at: '2026-01-01T00:00:00Z', deleted_at: null, _dirty: 0 as const };
@@ -97,5 +97,30 @@ describe('nextStatus', () => {
     expect(nextStatus('present')).toBe('absent_notified');
     expect(nextStatus('absent_notified')).toBe('absent');
     expect(nextStatus('absent')).toBe('present');
+  });
+});
+
+describe('buildScoutGroups', () => {
+  it('その年度の所属者（在籍中のみ）を組ごとに、組の順・かな順で並べる', () => {
+    const r = buildScoutGroups({
+      fiscalYear: 2026,
+      scouts: [...scouts, scout('s5', 'おの', { status: 'left' }), scout('s6', 'かとう')],
+      enrollments: [...enrollments, enrollment('s5', 'd1')],
+      dens,
+    });
+    expect(r.usedFallback).toBe(false);
+    expect(r.groups.map((g) => [g.den?.name ?? null, g.scouts.map((s) => s.id)])).toEqual([
+      ['1組', ['s1', 's3']],
+      ['2組', ['s2']],
+      [null, ['s4']],
+    ]);
+  });
+
+  it('その年度の所属がなければ在籍中の全員を組未設定として返す', () => {
+    const r = buildScoutGroups({ fiscalYear: 2027, scouts, enrollments, dens });
+    expect(r.usedFallback).toBe(true);
+    expect(r.groups).toHaveLength(1);
+    expect(r.groups[0].den).toBeNull();
+    expect(r.groups[0].scouts.map((s) => s.id)).toEqual(['s1', 's2', 's3', 's4']);
   });
 });

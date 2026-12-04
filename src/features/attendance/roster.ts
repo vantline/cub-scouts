@@ -116,3 +116,43 @@ export function countStatuses(rows: Pick<RosterRow, 'status'>[]): AttendanceCoun
   for (const r of rows) counts[r.status ?? 'none']++;
   return counts;
 }
+
+export type ScoutGroup = { den: Den | null; scouts: Scout[] };
+
+/**
+ * 年度の組ごとのスカウト一覧（履修登録などで使う）。
+ * - その年度の所属があれば、所属している在籍中のスカウトを組ごとに
+ * - 所属が1件もなければ、在籍中の全員を「組未設定」として
+ * 組は sort_order 順、組の中はふりがな順。組未設定は最後。
+ */
+export function buildScoutGroups(input: {
+  fiscalYear: number;
+  scouts: Scout[];
+  enrollments: Enrollment[];
+  dens: Den[];
+}): { groups: ScoutGroup[]; usedFallback: boolean } {
+  const active = input.scouts.filter((s) => alive(s) && s.status === 'active');
+  const densById = new Map(input.dens.filter(alive).map((d) => [d.id, d]));
+  const yearEnrollments = input.enrollments.filter((e) => alive(e) && e.fiscal_year === input.fiscalYear);
+  const usedFallback = yearEnrollments.length === 0;
+  const denByScout = new Map(yearEnrollments.map((e) => [e.scout_id, densById.get(e.den_id ?? '') ?? null]));
+
+  const groupMap = new Map<string, ScoutGroup>();
+  for (const scout of active) {
+    if (!usedFallback && !denByScout.has(scout.id)) continue;
+    const den = denByScout.get(scout.id) ?? null;
+    const key = den?.id ?? '';
+    let g = groupMap.get(key);
+    if (!g) groupMap.set(key, (g = { den, scouts: [] }));
+    g.scouts.push(scout);
+  }
+  const groups = [...groupMap.values()].sort((a, b) => {
+    if (!a.den) return 1;
+    if (!b.den) return -1;
+    return a.den.sort_order - b.den.sort_order || a.den.name.localeCompare(b.den.name, 'ja');
+  });
+  for (const g of groups) {
+    g.scouts.sort((a, b) => a.name_kana.localeCompare(b.name_kana, 'ja') || a.id.localeCompare(b.id));
+  }
+  return { groups, usedFallback };
+}

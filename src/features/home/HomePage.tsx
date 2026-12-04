@@ -56,6 +56,15 @@ function ActivityList({ troopId, troopName }: { troopId: string; troopName: stri
           ＋ 活動を登録
         </Link>
       </div>
+      <Link
+        to="/curriculum"
+        className="flex min-h-12 items-center justify-between rounded-xl border border-gray-200 bg-white px-4 py-2 font-medium active:bg-gray-50"
+      >
+        <span>ブック履修（カブブック・チャレンジ章）</span>
+        <span aria-hidden className="text-gray-400">
+          ›
+        </span>
+      </Link>
       <Section title="今日・これから" activities={upcoming} dens={data.dens} today={today} empty="予定されている活動はありません" />
       <Section title="最近の活動" activities={past} dens={data.dens} today={today} empty="まだ活動がありません" />
     </div>

@@ -65,16 +65,33 @@ DDLの正本は `supabase/migrations/` にある。この文書はその概要�
 - [ ] 年度の開始月（`troops.fiscal_year_start_month`、デフォルトは4）
 - [ ] 学年と課程（うさぎ・しか・くま）の対応関係
 - [ ] 役割の選択肢（デンコーチ等）を固定値にするか自由入力にするか
-- [ ] 履修マスタの初期データ（カブブック・チャレンジ章の細目）とCSVフォーマット
-- [ ] 修了の自動判定（required_count を満たしたら awards の候補として出す）を入れるか
+- [ ] 履修マスタの初期データ（カブブック・チャレンジ章の細目）。CSVフォーマットは下記で確定。今は**仮データ**（名前が【仮】、code が T で始まる）が入っている
+- [x] 修了の自動判定 → 入れない。修了・授与は手動で記録する（required_count は目安として表示するだけ）
 - [ ] scout_private を一般リーダーにもPCで見せるか（現状はadminのみ）
 
-## 履修マスタCSV（案）
+## 履修マスタCSV
 
 ```
-book_type,code,parent_code,level,name,sort_order,required_count
-challenge,C01,,1,（章の名前）,1,
-challenge,C01-1,C01,2,（細目の名前）,1,
+book_type,code,parent_code,level,name,sort_order,required_count,valid_from,valid_to
+cubbook,U,,1,うさぎ,1,,,
+cubbook,U-1,U,2,（分類の名前）,1,,,
+cubbook,U-1-1,U-1,3,（細目の名前）,1,,,
+challenge,C01,,1,（章の名前）,1,2,,
+challenge,C01-1,C01,2,（細目の名前）,1,,,
 ```
 
-取り込むときは `code` をキーにupsertし、`parent_code` から parent_id を解決する。
+- 文字コードは UTF-8（BOM があってもよい）。セルにカンマや改行を含めるときは `"` で囲む
+- `valid_from` / `valid_to` の列は省略できる（空欄は無期限、`YYYY-MM-DD`）
+- `level` は 1〜3。level 1 は `parent_code` を空に、level 2・3 は同じ `book_type` の level が1つ上の項目を `parent_code` に書く
+- `code` は `book_type` の中で一意。**id は (book_type, code) から UUIDv5 で決まる**（`curriculumItemId`）ので、同じ CSV を何度取り込んでも重複せず、変わった行だけ更新される
+- CSV から消した項目は削除されない。廃止するときは `valid_to` を設定する（完了記録が残っている項目を消さないため）。`code` を変えると別の項目になる
+- 完了（completions）を付けるのは末端の項目、修了（awards）を付けるのは level 1（課程・章）
+
+取り込み手順（画面からは書き込まない：CLAUDE.md 方針2）
+
+```
+npx vite-node scripts/gen-curriculum.ts <CSVファイル> > <SQLファイル>
+npx supabase db query --remote --yes -f <SQLファイル>
+```
+
+CSV に誤りがあればスクリプトは行番号付きでエラーを出し、SQL を作らない。仮データは `supabase/dev/curriculum_test.csv`（生成済み SQL は同じ名前の `.sql`）。
