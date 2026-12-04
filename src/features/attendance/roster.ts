@@ -124,21 +124,25 @@ export type ScoutGroup = { den: Den | null; scouts: Scout[] };
  * - その年度の所属があれば、所属している在籍中のスカウトを組ごとに
  * - 所属が1件もなければ、在籍中の全員を「組未設定」として
  * 組は sort_order 順、組の中はふりがな順。組未設定は最後。
+ * includeLeft = true なら、所属があるスカウトは退団・上進済みでも含める（過去の年度の照会用）。
  */
 export function buildScoutGroups(input: {
   fiscalYear: number;
   scouts: Scout[];
   enrollments: Enrollment[];
   dens: Den[];
+  includeLeft?: boolean;
 }): { groups: ScoutGroup[]; usedFallback: boolean } {
-  const active = input.scouts.filter((s) => alive(s) && s.status === 'active');
   const densById = new Map(input.dens.filter(alive).map((d) => [d.id, d]));
   const yearEnrollments = input.enrollments.filter((e) => alive(e) && e.fiscal_year === input.fiscalYear);
   const usedFallback = yearEnrollments.length === 0;
   const denByScout = new Map(yearEnrollments.map((e) => [e.scout_id, densById.get(e.den_id ?? '') ?? null]));
+  const candidates = input.scouts.filter(
+    (s) => alive(s) && (s.status === 'active' || (input.includeLeft && !usedFallback && denByScout.has(s.id))),
+  );
 
   const groupMap = new Map<string, ScoutGroup>();
-  for (const scout of active) {
+  for (const scout of candidates) {
     if (!usedFallback && !denByScout.has(scout.id)) continue;
     const den = denByScout.get(scout.id) ?? null;
     const key = den?.id ?? '';

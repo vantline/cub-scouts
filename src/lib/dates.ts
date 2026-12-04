@@ -35,3 +35,13 @@ export function formatDateJa(date: string, today: string = todayLocal()): string
   const [ty] = parts(today);
   return `${y === ty ? '' : `${y}/`}${m}/${d}(${wd})`;
 }
+
+/** 年度の初日と末日。開始月が4なら 2026 年度は ['2026-04-01', '2027-03-31'] */
+export function fiscalYearRange(fiscalYear: number, startMonth = 4): [string, string] {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const start = `${fiscalYear}-${pad(startMonth)}-01`;
+  // 末日 = 翌年度の初日の前日
+  const next = new Date(Date.UTC(fiscalYear + 1, startMonth - 1, 1) - 86_400_000);
+  const end = `${next.getUTCFullYear()}-${pad(next.getUTCMonth() + 1)}-${pad(next.getUTCDate())}`;
+  return [start, end];
+}

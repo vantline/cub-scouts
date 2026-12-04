@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fiscalYearOf, formatDateJa, todayLocal } from './dates';
+import { fiscalYearOf, formatDateJa, todayLocal, fiscalYearRange } from './dates';
 
 describe('fiscalYearOf', () => {
   it('4月始まり', () => {
@@ -28,5 +28,13 @@ describe('formatDateJa', () => {
 describe('todayLocal', () => {
   it('ローカル日付をゼロ埋めで返す', () => {
     expect(todayLocal(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05');
+  });
+});
+
+describe('fiscalYearRange', () => {
+  it('開始月から年度の初日と末日を返す（うるう年・1月開始も）', () => {
+    expect(fiscalYearRange(2026, 4)).toEqual(['2026-04-01', '2027-03-31']);
+    expect(fiscalYearRange(2027, 3)).toEqual(['2027-03-01', '2028-02-29']);
+    expect(fiscalYearRange(2026, 1)).toEqual(['2026-01-01', '2026-12-31']);
   });
 });

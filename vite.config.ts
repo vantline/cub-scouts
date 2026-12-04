@@ -31,6 +31,15 @@ export default defineConfig({
         navigateFallback: '/index.html',
         // ExcelJS は動的 import の別チャンクなので、初回プリキャッシュから外す
         globIgnores: ['**/exceljs*.js'],
+        // 一度 Excel 出力した端末では、オフラインでも出力できるようにキャッシュしておく
+        // （ファイル名にハッシュが付くので CacheFirst で古い版が残る心配はない）
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/assets/exceljs'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'exceljs', expiration: { maxEntries: 2 } },
+          },
+        ],
       },
     }),
   ],

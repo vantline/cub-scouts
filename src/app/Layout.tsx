@@ -18,18 +18,21 @@ export function RequireAuth() {
 function SignedInLayout() {
   // ログイン中だけ同期する（起動時・online・フォーカス復帰・3分ごと・書き込み後）
   useEffect(() => startSync(), []);
+  // 照会（マトリクス表示）は PC の広い画面を使い切る
+  const wide = useLocation().pathname.startsWith('/reports');
+  const width = wide ? 'max-w-none' : 'max-w-3xl';
 
   return (
     <div className="min-h-dvh bg-gray-50 pb-[env(safe-area-inset-bottom)]">
       <header className="sticky top-0 z-10 border-b border-gray-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-2">
+        <div className={`mx-auto flex ${width} items-center justify-between gap-2 px-4 py-2`}>
           <Link to="/" className="text-lg font-bold text-blue-900">
             カブ隊 管理
           </Link>
           <SyncBadge />
         </div>
       </header>
-      <main className="mx-auto max-w-3xl p-4">
+      <main className={`mx-auto ${width} p-4`}>
         <Outlet />
       </main>
     </div>

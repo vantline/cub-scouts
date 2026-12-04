@@ -9,6 +9,7 @@ import { SyncPage } from '../features/sync/SyncPage';
 import { CurriculumHomePage } from '../features/curriculum/CurriculumHomePage';
 import { ItemCompletionPage } from '../features/curriculum/ItemCompletionPage';
 import { ScoutCurriculumPage } from '../features/curriculum/ScoutCurriculumPage';
+import { ReportsPage } from '../features/reports/ReportsPage';
 import { RequireAuth } from './Layout';
 
 export function App() {
@@ -27,6 +28,7 @@ export function App() {
             <Route path="/curriculum" element={<CurriculumHomePage />} />
             <Route path="/curriculum/items/:itemId" element={<ItemCompletionPage />} />
             <Route path="/curriculum/scouts/:scoutId" element={<ScoutCurriculumPage />} />
+            <Route path="/reports" element={<ReportsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
