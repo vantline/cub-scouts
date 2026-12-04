@@ -4,11 +4,17 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  define: {
+    // 同期画面に表示するアプリの版（ビルド日時）。デプロイのたびに変わるので、更新の確認にも使える
+    __APP_BUILD__: JSON.stringify(new Date().toISOString()),
+  },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // 'prompt'：新しい版は待機させ、アプリが読み込み終わってから切り替える（src/app/pwa.ts）
+      registerType: 'prompt',
+      injectRegister: false,
       manifest: {
         name: 'カブ隊 管理',
         short_name: 'カブ隊',
@@ -20,6 +26,8 @@ export default defineConfig({
         icons: [],
       },
       workbox: {
+        // skipWaiting は付けない。ページの読み込み中に新しい版が有効になると、古い JS がキャッシュから
+        // 消されて画面が真っ白になるため。切り替えは src/app/pwa.ts が読み込み完了後に行う
         navigateFallback: '/index.html',
         // ExcelJS は動的 import の別チャンクなので、初回プリキャッシュから外す
         globIgnores: ['**/exceljs*.js'],

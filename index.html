@@ -4,6 +4,23 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>カブ隊 管理</title>
+    <script>
+      // 保険：古い index.html が、デプロイで消えた古い JS を読みに行って失敗したら1回だけ読み込み直す
+      // （src/app/pwa.ts の自動更新は本体の JS が動いて初めて働くため、ここで拾う）
+      window.addEventListener(
+        'error',
+        function (e) {
+          var t = e.target;
+          if (!t || t.tagName !== 'SCRIPT' || !/\/assets\//.test(t.src || '')) return;
+          var KEY = 'cub-scouts.reloadedAt';
+          var last = Number(sessionStorage.getItem(KEY) || 0);
+          if (Date.now() - last < 30000) return; // 読み込み直しを繰り返さない
+          sessionStorage.setItem(KEY, String(Date.now()));
+          location.reload();
+        },
+        true,
+      );
+    </script>
   </head>
   <body>
     <div id="root"></div>

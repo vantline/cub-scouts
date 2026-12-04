@@ -85,6 +85,7 @@ export function SyncPage() {
       <Card className="space-y-3">
         <h2 className="font-bold">アカウント</h2>
         {auth.status === 'signed-in' && <p className="text-sm text-gray-700">{auth.email}</p>}
+        <p className="text-xs text-gray-500">アプリの版：{formatDateTime(__APP_BUILD__)}</p>
         <div className="flex flex-wrap gap-2">
           <Link to="/password" className="min-h-11 rounded-lg border border-gray-300 bg-white px-4 py-2 font-medium">
             パスワード変更
