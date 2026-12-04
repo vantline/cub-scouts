@@ -15,6 +15,7 @@ export default defineConfig({
       // 'prompt'：新しい版は待機させ、アプリが読み込み終わってから切り替える（src/app/pwa.ts）
       registerType: 'prompt',
       injectRegister: false,
+      includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png', 'icon.svg'],
       manifest: {
         name: 'カブ隊 管理',
         short_name: 'カブ隊',
@@ -23,7 +24,14 @@ export default defineConfig({
         display: 'standalone',
         theme_color: '#1e3a8a',
         background_color: '#ffffff',
-        icons: [],
+        // Android の「インストール」には 192px と 512px のアイコンが必須（無いと「インストールできません」になる）。
+        // 画像は public/icon.svg から `npm run icons` で生成する
+        icons: [
+          { src: '/pwa-64x64.png', sizes: '64x64', type: 'image/png' },
+          { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
       },
       workbox: {
         // skipWaiting は付けない。ページの読み込み中に新しい版が有効になると、古い JS がキャッシュから

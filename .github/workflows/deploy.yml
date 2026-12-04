@@ -1,0 +1,54 @@
+# main に push したら、型チェック・テストを通してから Cloudflare Workers にデプロイする（docs/setup.md「7.」）
+# DB の migration はここでは適用しない。本番 DB への反映は手で行い、push より先に済ませる
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 続けて push したときは、古い方のデプロイを途中で止めず、順番に実行する
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      # package.json の packageManager（pnpm@9.15.9）を使う
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm run typecheck
+
+      - run: pnpm test
+
+      # 接続先はビルド時に埋め込む。publishable key は公開されても問題ない値なので、Secrets ではなく Variables に置く
+      # 未設定のままビルドすると、起動時にエラーになるアプリが公開されてしまうので止める
+      - run: |
+          test -n "$VITE_SUPABASE_URL" || { echo '::error::Variables の VITE_SUPABASE_URL が未設定'; exit 1; }
+          test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" || { echo '::error::Variables の VITE_SUPABASE_PUBLISHABLE_KEY が未設定'; exit 1; }
+          pnpm exec vite build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy

@@ -130,7 +130,10 @@ Cloudflare Pages は Workers に統合され、ダッシュボードに「Pages�
    - Android：Chrome のメニュー →「アプリをインストール」（または「ホーム画面に追加」）
    - PC：Edge / Chrome のアドレスバーのインストールボタン（ブラウザのまま使ってもよい）
 
-**更新するとき**は、1. の `pnpm run deploy` をもう一度実行する。URL は変わらない。
+**更新するとき**は、`main` に push する。GitHub Actions（[`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml)）が型チェックとテストを通してからデプロイする（下の「7-1.」）。テストが落ちたらデプロイされない。手元から `pnpm run deploy` を実行しても同じものが公開される。URL は変わらない。
+
+- **migration は自動では適用されない。** DB を変える変更は、先に本番 DB へ反映（「2.」の `npx supabase db push`）してから push する。逆にすると、新しいアプリが古い DB に書き込もうとして同期が失敗する
+- 進み具合と失敗の理由は、GitHub のリポジトリの **Actions** タブで見る。手で動かし直すときは Actions → Deploy → **Run workflow**
 
 - 端末は、アプリを開いたとき・前面に戻したとき・開きっぱなしなら1時間ごとに新しい版を確認する。見つけると、アプリの読み込みが終わってから新しい版に切り替え、**自動で1回読み込み直す**（`src/app/pwa.ts`）。出欠などの入力はタップのたびに保存しているので消えないが、入力途中の活動登録フォームは消えることがある
 - 新しい版をすぐ有効にする設定（skipWaiting）は**使わない**。Cloudflare には古い版のファイルが残らないため、読み込み中に切り替わると古い JS が見つからず画面が真っ白になる
@@ -138,6 +141,23 @@ Cloudflare Pages は Workers に統合され、ダッシュボードに「Pages�
 - どの版が動いているかは、同期画面の「アプリの版」（ビルド日時）で確かめられる
 
 - iPhone のホーム画面のアイコンと名前は、入れ直さないと変わらない。入れ直すときは、同期状態で **未送信が 0** になっていることを確かめてから、ホーム画面のアプリを削除して追加し直す（iPhone ではアプリを消すと端末内のデータも消える。同期済みのデータはログインし直せば戻る）
+
+### 7-1. push したら自動でデプロイされるようにする（最初に1回だけ）
+
+1. Cloudflare の API トークンを作る：ダッシュボード右上のアイコン → **My Profile → API Tokens → Create Token** → テンプレート **Edit Cloudflare Workers** を選ぶ。Account Resources は自分のアカウントだけ、Zone Resources は **All zones**（ゾーンを使っていなくてもこのままでよい）にして作る。表示されたトークンは一度しか見られないので、すぐ次の手順で登録する
+2. Cloudflare のアカウント ID を控える：Workers & Pages の画面の右側（または URL の `dash.cloudflare.com/<ここ>/...`）
+3. GitHub のリポジトリ → **Settings → Environments → New environment** で `production` を作る（ワークフローはこの環境の値を使う）
+4. `production` 環境に次を登録する
+   | 種類 | 名前 | 値 |
+   |---|---|---|
+   | Environment secrets | `CLOUDFLARE_API_TOKEN` | 1. のトークン |
+   | Environment secrets | `CLOUDFLARE_ACCOUNT_ID` | 2. のアカウント ID |
+   | Environment variables | `VITE_SUPABASE_URL` | `.env.local` と同じ値 |
+   | Environment variables | `VITE_SUPABASE_PUBLISHABLE_KEY` | `.env.local` と同じ値 |
+5. `main` に push する（または Actions → Deploy → **Run workflow**）。成功したら固定の URL を開き、同期画面の「アプリの版」が新しいビルド日時になっていることを確かめる
+
+- 接続先を入れ忘れるとワークフローはビルドの前で止まる（起動しないアプリが公開されることはない）
+- API トークンは Cloudflare の Workers を書き換えられる。GitHub の Secrets 以外に置かない。漏れたら Cloudflare で **Roll** して登録し直す
 
 ## 8. 知っておくこと
 
