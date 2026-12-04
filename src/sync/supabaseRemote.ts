@@ -72,8 +72,10 @@ export function createSupabaseRemote(client: SupabaseClient): Remote {
 export function createSupabaseAuthGate(client: SupabaseClient): AuthGate {
   return {
     async ensureSession(): Promise<SessionCheck> {
-      // getSession はローカルに保存されたセッションを返すだけでネットワークを使わない
-      const { data } = await client.auth.getSession();
+      // getSession は通常ローカルに保存されたセッションを返すだけだが、期限が近いと内部でトークンを更新する。
+      // その更新が通信できずに失敗した場合は、セッションが空でも「再ログインが必要」にしない
+      const { data, error } = await client.auth.getSession();
+      if (error && isAuthRetryableFetchError(error)) return { state: 'offline' };
       const session = data.session;
       if (!session) return { state: 'needs-login' };
       const expiresAt = (session.expires_at ?? 0) * 1000;

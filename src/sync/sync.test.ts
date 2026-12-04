@@ -9,7 +9,7 @@ import { createPgliteRemote, fakeAuth, type TestRemote } from '../test/pgliteRem
 import { createDb, type AppDb } from '../db/db';
 import { patchRow, saveRow, softDelete } from '../db/write';
 import { attendanceId } from '../lib/uuid';
-import { SyncEngine } from './engine';
+import { SYNC_TIMEOUT_MESSAGE, SyncEngine } from './engine';
 import { pullAll } from './pull';
 import { countPending, listRejected } from './queries';
 import { pushAll } from './push';
@@ -388,5 +388,49 @@ describe('排他', () => {
     await Promise.all(runs);
     expect(maxActive).toBe(1);
     expect(calls).toBe(2 * 10); // 1回目 + まとめた再実行1回 × 10テーブル
+  });
+});
+
+describe('返ってこない通信', () => {
+  it('制限時間を過ぎたら失敗として終わり、「同期中」のまま固まらない。次の同期は新しく実行される', async () => {
+    const a = device(LEADER);
+    await a.engine.sync();
+    await saveRow('attendances', attendance('present'), a.db);
+
+    // 通信が返ってこない（スマホで裏に回したときなど）
+    const original = a.remote.fetchChanges;
+    a.remote.fetchChanges = () => new Promise(() => {});
+    const stuck = new SyncEngine({ db: a.db, remote: a.remote, auth: a.auth, isOnline: () => true, runTimeoutMs: 50 });
+    const steps: (string | null)[] = [];
+    stuck.status.subscribe(() => steps.push(stuck.status.get().step));
+
+    expect(await stuck.sync()).toEqual({ ok: false, reason: 'error', message: SYNC_TIMEOUT_MESSAGE });
+    expect(stuck.status.get()).toMatchObject({ phase: 'idle', step: null, lastError: SYNC_TIMEOUT_MESSAGE });
+    // どこで止まったかが分かる
+    expect(steps).toContain('受信：隊');
+    // 送信は済んでいる
+    expect(await countPending(a.db)).toBe(0);
+
+    // 通信が戻れば、次の同期は前の（止まった）同期を待たずに成功する
+    a.remote.fetchChanges = original;
+    expect((await stuck.sync()).ok).toBe(true);
+    expect(stuck.status.get()).toMatchObject({ phase: 'idle', lastError: null });
+  });
+
+  it('取り残された同期が後から終わっても、同期状態の表示を書き換えない', async () => {
+    const a = device(LEADER);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const original = a.remote.fetchChanges;
+    a.remote.fetchChanges = async (...args) => {
+      await gate;
+      return original(...args);
+    };
+    const engine = new SyncEngine({ db: a.db, remote: a.remote, auth: a.auth, isOnline: () => true, runTimeoutMs: 50 });
+    expect((await engine.sync()).ok).toBe(false);
+
+    release();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(engine.status.get()).toMatchObject({ phase: 'idle', step: null, lastError: SYNC_TIMEOUT_MESSAGE });
   });
 });

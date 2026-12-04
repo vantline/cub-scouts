@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { fetchWithTimeout } from './fetchWithTimeout';
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 // publishable key（sb_publishable_）を使う。旧 anon key は2027年初めに廃止予定なので、移行用の予備としてだけ読む。
@@ -21,4 +22,6 @@ if (apiKey.startsWith('sb_secret_')) {
  */
 export const supabase = createClient(url, apiKey, {
   auth: { persistSession: true, autoRefreshToken: true },
+  // 返ってこない通信で同期が止まらないように、すべての通信に時間制限を付ける（fetchWithTimeout.ts）
+  global: { fetch: fetchWithTimeout() },
 });

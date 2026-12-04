@@ -2,17 +2,8 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Card, Notice } from '../../app/ui';
 import { syncEngine, useSyncStatus } from '../../sync';
+import { tableLabel } from '../../sync/labels';
 import { signOut, useAuth } from '../auth/AuthProvider';
-
-const TABLE_LABELS: Record<string, string> = {
-  scouts: 'スカウト',
-  dens: '組',
-  enrollments: '年度所属',
-  activities: '活動',
-  attendances: '出欠',
-  completions: 'ブック履修',
-  awards: '修了記録',
-};
 
 const formatDateTime = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'まだ同期していません';
@@ -55,6 +46,12 @@ export function SyncPage() {
           <dd className="text-right font-medium">{s.pending} 件</dd>
           <dt className="text-gray-600">最終同期</dt>
           <dd className="text-right font-medium">{formatDateTime(s.lastSyncedAt)}</dd>
+          {s.phase === 'syncing' && s.step && (
+            <>
+              <dt className="text-gray-600">処理中</dt>
+              <dd className="text-right font-medium">{s.step}</dd>
+            </>
+          )}
         </dl>
         <Button className="w-full" onClick={syncNow} disabled={busy || s.phase === 'syncing' || !s.online}>
           {busy || s.phase === 'syncing' ? '同期中…' : '今すぐ同期'}
@@ -71,7 +68,7 @@ export function SyncPage() {
             {s.rejected.map((r) => (
               <li key={`${r.table}:${r.id}`} className="py-2">
                 <div className="font-medium">
-                  {TABLE_LABELS[r.table] ?? r.table}：{String(r.row.name ?? r.row.title ?? r.id)}
+                  {tableLabel(r.table)}：{String(r.row.name ?? r.row.title ?? r.id)}
                 </div>
                 <div className="text-gray-600">
                   {r.code === '42501' ? 'この変更をする権限がありません' : r.message}

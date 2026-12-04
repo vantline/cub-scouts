@@ -23,8 +23,17 @@ export function HomePage() {
           <Notice tone="warn">隊のメンバーとして登録されていません。隊長に連絡してください。</Notice>
         ) : !sync.online && !sync.lastSyncedAt ? (
           <Notice tone="warn">最初の1回はオンラインで同期する必要があります。電波の良い場所で開いてください。</Notice>
+        ) : sync.phase === 'syncing' ? (
+          <Notice>
+            初回の同期をしています…{sync.step && <span className="ml-1 text-gray-500">（{sync.step}）</span>}
+          </Notice>
         ) : (
-          <Notice>初回の同期をしています…</Notice>
+          <Notice tone="warn">
+            初回の同期が終わっていません。{sync.lastError && <>（{sync.lastError}）</>}
+            <Link to="/sync" className="ml-1 underline">
+              同期画面からもう一度同期してください
+            </Link>
+          </Notice>
         )}
       </div>
     );

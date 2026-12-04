@@ -12,10 +12,11 @@ export type PushResult = { sent: number; rejected: number };
 const isSendable = (r: DirtyRow) => !r._rejected || r._rejected.client_updated_at !== r.client_updated_at;
 
 /** docs/sync.md「push」。network / auth / server エラーは呼び出し元へ投げて同期を中断する */
-export async function pushAll(db: AppDb, remote: Remote): Promise<PushResult> {
+export async function pushAll(db: AppDb, remote: Remote, onTable?: (table: SyncTable) => void): Promise<PushResult> {
   const result: PushResult = { sent: 0, rejected: 0 };
   for (const table of SYNC_TABLES) {
     const dirty = ((await db.table(table).where('_dirty').equals(1).toArray()) as DirtyRow[]).filter(isSendable);
+    if (dirty.length > 0) onTable?.(table);
     for (let i = 0; i < dirty.length; i += PUSH_BATCH_SIZE) {
       const r = await pushBatch(db, remote, table, dirty.slice(i, i + PUSH_BATCH_SIZE));
       result.sent += r.sent;

@@ -12,7 +12,12 @@ const SYNC_TABLE_SET = new Set<string>(SYNC_TABLES);
 export type PullResult = { received: number; troopId: string | null };
 
 /** docs/sync.md「pull」。userId は自分の隊（members）を特定するために使う */
-export async function pullAll(db: AppDb, remote: Remote, userId: string): Promise<PullResult> {
+export async function pullAll(
+  db: AppDb,
+  remote: Remote,
+  userId: string,
+  onTable?: (table: PulledTable) => void,
+): Promise<PullResult> {
   let received = 0;
   let troopId: string | null = null;
   for (const table of PULL_TABLES) {
@@ -21,6 +26,7 @@ export async function pullAll(db: AppDb, remote: Remote, userId: string): Promis
       troopId ??= await findMyTroopId(db, userId);
       if (!troopId) continue;
     }
+    onTable?.(table);
     received += await pullTable(db, remote, table, troopId);
   }
   return { received, troopId };

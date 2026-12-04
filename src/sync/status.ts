@@ -6,6 +6,8 @@ export type SyncPhase = 'idle' | 'syncing';
 
 export type SyncStatus = {
   phase: SyncPhase;
+  /** 同期中にいま何をしているか（同期画面に出す。止まったときにどこで止まったかを見るため） */
+  step: string | null;
   online: boolean;
   /** トークンの更新に失敗した。未送信データは消さずに残っている */
   needsLogin: boolean;
@@ -22,7 +24,7 @@ export class SyncStatusStore {
   private listeners = new Set<Listener>();
 
   constructor(online = typeof navigator === 'undefined' ? true : navigator.onLine) {
-    this.state = { phase: 'idle', online, needsLogin: false, noMembership: false, lastError: null };
+    this.state = { phase: 'idle', step: null, online, needsLogin: false, noMembership: false, lastError: null };
   }
 
   get = (): SyncStatus => this.state;
