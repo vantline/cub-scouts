@@ -4,6 +4,7 @@ DDLの正本は `supabase/migrations/` にある。この文書はその概要�
 
 - `20261204000000_init.sql` … 初期スキーマ
 - `20261204000100_harden_privileges.sql` … 権限の補強（TRUNCATE等の剥奪、今後作るテーブルの DELETE を既定で剥奪、RLSヘルパーを anon から呼べなくする）
+- `20261205000000_grant_table_privileges.sql` … `authenticated` へのテーブル権限の付与（最近の Supabase は自動で付けないため。anon には付与しない、DELETE は付与しない）
 
 トリガー・RLS・権限のテストは `supabase/tests/`（PGlite 上で migration を適用して実行する。`pnpm test`）。
 

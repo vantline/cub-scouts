@@ -19,9 +19,9 @@ const SUPABASE_STUB = `
     select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
   $$;
   grant execute on function auth.uid() to anon, authenticated;
-  -- Supabase のデフォルト権限を再現（public の新規テーブル・関数に ALL を付与）
+  -- 最近の Supabase の既定を再現：public のテーブルには anon / authenticated の権限を自動では付けない
+  -- （以前の Supabase は ALL を付けていた。権限は migration で明示的に grant する）
   grant usage on schema public to anon, authenticated;
-  alter default privileges in schema public grant all on tables to anon, authenticated;
   alter default privileges in schema public grant all on functions to anon, authenticated;
 `;
 

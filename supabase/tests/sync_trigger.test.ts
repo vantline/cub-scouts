@@ -135,6 +135,15 @@ describe('RLS と権限', () => {
     await expect(asUser(db, admin, (tx) => tx.query(`truncate attendances`))).rejects.toThrow(/permission denied/);
   });
 
+  it('authenticated は同期に必要なテーブルを読める（GRANT 漏れで permission denied にならない）', async () => {
+    for (const table of ['troops', 'members', 'curriculum_items', 'scouts', 'dens', 'enrollments',
+      'activities', 'attendances', 'completions', 'awards']) {
+      await expect(asUser(db, leader, (tx) => tx.query(`select * from ${table}`)), table).resolves.toBeDefined();
+    }
+    const troops = await asUser(db, leader, (tx) => tx.query(`select id from troops`));
+    expect(troops.rows).toEqual([{ id: TROOP }]);
+  });
+
   it('anon は何も読めない', async () => {
     await expect(asUser(db, { role: 'anon' }, (tx) => tx.query(`select * from troops`))).rejects.toThrow(/permission denied/);
   });

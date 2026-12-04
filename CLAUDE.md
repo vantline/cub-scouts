@@ -52,7 +52,8 @@ docs/             設計書
 ## 開発時のルール
 
 - テーブルを追加・変更したら、migration → `supabase gen types typescript` → Dexieスキーマ → `docs/data-model.md` の順に更新する。
-- 同期対象のテーブルを新しく作るときは、共通カラム、`trg_sync` トリガー、RLS、`(troop_id, server_updated_at)` インデックスを必ず付ける。Supabaseはデフォルトで anon/authenticated に権限を付与するので、**新しいテーブルでも `revoke delete` と `revoke all ... from anon` を忘れずに入れる**。
+- 同期対象のテーブルを新しく作るときは、共通カラム、`trg_sync` トリガー、RLS、`(troop_id, server_updated_at)` インデックスを必ず付ける。
+- **テーブルを追加したら、migration で `authenticated` に必要な権限を明示的に `grant` する**（同期対象なら `select, insert, update`）。最近の Supabase は public のテーブルに権限を自動で付けないので、付け忘れると `permission denied for table ...` になる。**anon には付与しない。`delete` は誰にも付与しない**（論理削除のみ）。
 - `client_updated_at` には、ユーザーが編集した時点の端末時刻を入れる（push する時刻ではない）。
 - UIの文言は日本語。コード上の識別子は英語。
 - 実装は縦に1機能ずつ進める：①DB ②同期基盤 ③出欠（スマホ） ④ブック履修 ⑤PCの照会とExcel出力。
