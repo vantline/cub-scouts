@@ -1,9 +1,30 @@
-/** 雛形。ルーティング・認証ガードは ③出欠 の実装時に作る */
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from '../features/auth/AuthProvider';
+import { LoginPage } from '../features/auth/LoginPage';
+import { PasswordPage } from '../features/auth/PasswordPage';
+import { HomePage } from '../features/home/HomePage';
+import { ActivityFormPage } from '../features/activities/ActivityFormPage';
+import { AttendancePage } from '../features/attendance/AttendancePage';
+import { SyncPage } from '../features/sync/SyncPage';
+import { RequireAuth } from './Layout';
+
 export function App() {
   return (
-    <main className="p-4">
-      <h1 className="text-xl font-bold">カブ隊 管理</h1>
-      <p className="text-sm text-gray-600">準備中</p>
-    </main>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route element={<RequireAuth />}>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/password" element={<PasswordPage />} />
+            <Route path="/sync" element={<SyncPage />} />
+            <Route path="/activities/new" element={<ActivityFormPage />} />
+            <Route path="/activities/:id/edit" element={<ActivityFormPage />} />
+            <Route path="/activities/:id/attendance" element={<AttendancePage />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }

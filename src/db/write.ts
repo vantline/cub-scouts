@@ -24,6 +24,8 @@ export function nextClientUpdatedAt(previous: string | undefined, now: Date = ne
 type Table<T extends SyncTable> = AppDb[T] & {
   get(id: string): Promise<LocalRow<T> | undefined>;
   put(row: LocalRow<T>): Promise<string>;
+  bulkGet(ids: string[]): Promise<(LocalRow<T> | undefined)[]>;
+  bulkPut(rows: LocalRow<T>[]): Promise<string>;
 };
 
 function table<T extends SyncTable>(db: AppDb, name: T): Table<T> {
@@ -73,4 +75,27 @@ export async function patchRow<T extends SyncTable>(
 /** 論理削除（行は消さない） */
 export async function softDelete<T extends SyncTable>(name: T, id: string, db: AppDb = defaultDb) {
   await patchRow(name, id, { deleted_at: new Date().toISOString() } as Partial<EditableRow<T>>, db);
+}
+
+/** 複数行をまとめて作成または更新する（「全員出席」など）。1トランザクション・通知1回 */
+export async function saveRows<T extends SyncTable>(name: T, rows: EditableRow<T>[], db: AppDb = defaultDb) {
+  if (rows.length === 0) return;
+  await db.transaction('rw', db.table(name), async () => {
+    const t = table(db, name);
+    const existing = await t.bulkGet(rows.map((r) => r.id));
+    await t.bulkPut(
+      rows.map(
+        (row, i) =>
+          ({
+            ...existing[i],
+            ...row,
+            deleted_at: row.deleted_at ?? null,
+            client_updated_at: nextClientUpdatedAt(existing[i]?.client_updated_at),
+            _dirty: 1,
+            _rejected: null,
+          }) as LocalRow<T>,
+      ),
+    );
+  });
+  notifyLocalChange();
 }
