@@ -1,0 +1,154 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { PGlite } from '@electric-sql/pglite';
+import { asUser, createTestDb, upsert } from './pglite';
+
+const TROOP = '00000000-0000-4000-8000-000000000001';
+const OTHER_TROOP = '00000000-0000-4000-8000-000000000002';
+const ADMIN = '10000000-0000-4000-8000-000000000001';
+const LEADER = '10000000-0000-4000-8000-000000000002';
+const OUTSIDER = '10000000-0000-4000-8000-000000000003';
+const SCOUT = '20000000-0000-4000-8000-000000000001';
+const ACTIVITY = '30000000-0000-4000-8000-000000000001';
+const ATT = '40000000-0000-4000-8000-000000000001';
+
+const admin = { role: 'authenticated', uid: ADMIN } as const;
+const leader = { role: 'authenticated', uid: LEADER } as const;
+const outsider = { role: 'authenticated', uid: OUTSIDER } as const;
+
+let db: PGlite;
+
+beforeEach(async () => {
+  db = await createTestDb();
+  // 初期セットアップ（service role 相当＝スーパーユーザーで実行）
+  await db.exec(`
+    insert into auth.users (id) values ('${ADMIN}'), ('${LEADER}'), ('${OUTSIDER}');
+    insert into troops (id, name) values ('${TROOP}', 'テスト隊'), ('${OTHER_TROOP}', '別の隊');
+    insert into members (troop_id, user_id, display_name, role) values
+      ('${TROOP}', '${ADMIN}', '隊長', 'admin'),
+      ('${TROOP}', '${LEADER}', '副長', 'leader'),
+      ('${OTHER_TROOP}', '${OUTSIDER}', '他隊', 'admin');
+  `);
+  await asUser(db, admin, (tx) =>
+    upsert(tx, 'scouts', {
+      id: SCOUT, troop_id: TROOP, name: '山田太郎', name_kana: 'やまだたろう',
+      client_updated_at: '2026-12-01T00:00:00Z',
+    }),
+  );
+  await asUser(db, leader, (tx) =>
+    upsert(tx, 'activities', {
+      id: ACTIVITY, troop_id: TROOP, held_on: '2026-12-06', kind: 'troop_meeting', title: '隊集会',
+      client_updated_at: '2026-12-01T00:00:00Z',
+    }),
+  );
+});
+
+const attendance = (status: string, clientUpdatedAt: string) => ({
+  id: ATT, troop_id: TROOP, activity_id: ACTIVITY, scout_id: SCOUT, status,
+  client_updated_at: clientUpdatedAt,
+});
+
+async function readAttendance() {
+  const res = await db.query<Record<string, unknown>>(`select * from attendances where id = $1`, [ATT]);
+  return res.rows[0];
+}
+
+describe('tg_sync_row（LWW）', () => {
+  it('新しい client_updated_at の upsert は反映され、server_updated_at と updated_by が付く', async () => {
+    await asUser(db, leader, (tx) => upsert(tx, 'attendances', attendance('present', '2026-12-06T01:00:00Z')));
+    const before = await readAttendance();
+    expect(before.updated_by).toBe(LEADER);
+
+    const rows = await asUser(db, admin, (tx) =>
+      upsert(tx, 'attendances', attendance('absent', '2026-12-06T02:00:00Z')),
+    );
+    expect(rows).toHaveLength(1);
+    const after = await readAttendance();
+    expect(after.status).toBe('absent');
+    expect(after.updated_by).toBe(ADMIN);
+    expect((after.server_updated_at as Date).getTime()).toBeGreaterThan((before.server_updated_at as Date).getTime());
+  });
+
+  it('古い（または同一の）client_updated_at の upsert は黙って捨てられ、returning も空になる', async () => {
+    await asUser(db, leader, (tx) => upsert(tx, 'attendances', attendance('present', '2026-12-06T02:00:00Z')));
+    const older = await asUser(db, admin, (tx) =>
+      upsert(tx, 'attendances', attendance('absent', '2026-12-06T01:00:00Z')),
+    );
+    const same = await asUser(db, admin, (tx) =>
+      upsert(tx, 'attendances', attendance('absent_notified', '2026-12-06T02:00:00Z')),
+    );
+    expect(older).toHaveLength(0);
+    expect(same).toHaveLength(0);
+    expect((await readAttendance()).status).toBe('present');
+  });
+
+  it('updated_by はクライアントから偽装できない', async () => {
+    await asUser(db, leader, (tx) =>
+      upsert(tx, 'attendances', { ...attendance('present', '2026-12-06T01:00:00Z'), updated_by: ADMIN }),
+    );
+    expect((await readAttendance()).updated_by).toBe(LEADER);
+  });
+
+  it('troop_id は更新で付け替えられない', async () => {
+    await asUser(db, admin, (tx) =>
+      upsert(tx, 'scouts', {
+        id: SCOUT, troop_id: TROOP, name: '山田太郎', name_kana: 'やまだたろう', note: '更新',
+        client_updated_at: '2026-12-02T00:00:00Z',
+      }),
+    );
+    // スーパーユーザーで直接 update しても troop_id は戻される
+    await db.query(`update scouts set troop_id = $1, client_updated_at = '2026-12-03T00:00:00Z' where id = $2`, [OTHER_TROOP, SCOUT]);
+    const res = await db.query<{ troop_id: string; note: string }>(`select troop_id, note from scouts where id = $1`, [SCOUT]);
+    expect(res.rows[0]).toEqual({ troop_id: TROOP, note: '更新' });
+  });
+
+  it('論理削除は通常の upsert で伝わる', async () => {
+    await asUser(db, leader, (tx) => upsert(tx, 'attendances', attendance('present', '2026-12-06T01:00:00Z')));
+    await asUser(db, leader, (tx) =>
+      upsert(tx, 'attendances', { ...attendance('present', '2026-12-06T02:00:00Z'), deleted_at: '2026-12-06T02:00:00Z' }),
+    );
+    expect((await readAttendance()).deleted_at).not.toBeNull();
+  });
+});
+
+describe('RLS と権限', () => {
+  it('一般リーダーは scouts に書き込めない', async () => {
+    await expect(
+      asUser(db, leader, (tx) =>
+        upsert(tx, 'scouts', {
+          id: '20000000-0000-4000-8000-000000000099', troop_id: TROOP, name: 'x', name_kana: 'x',
+          client_updated_at: '2026-12-06T00:00:00Z',
+        }),
+      ),
+    ).rejects.toThrow(/row-level security/);
+  });
+
+  it('他の隊のデータは読めず、書き込めない', async () => {
+    const rows = await asUser(db, outsider, (tx) => tx.query(`select * from scouts`));
+    expect(rows.rows).toHaveLength(0);
+    await expect(
+      asUser(db, outsider, (tx) => upsert(tx, 'attendances', attendance('present', '2026-12-06T01:00:00Z'))),
+    ).rejects.toThrow(/row-level security/);
+  });
+
+  it('authenticated でも物理削除・TRUNCATE はできない', async () => {
+    await expect(asUser(db, admin, (tx) => tx.query(`delete from scouts`))).rejects.toThrow(/permission denied/);
+    await expect(asUser(db, admin, (tx) => tx.query(`truncate attendances`))).rejects.toThrow(/permission denied/);
+  });
+
+  it('anon は何も読めない', async () => {
+    await expect(asUser(db, { role: 'anon' }, (tx) => tx.query(`select * from troops`))).rejects.toThrow(/permission denied/);
+  });
+
+  it('scout_private は admin だけが読める', async () => {
+    await db.query(`insert into scout_private (scout_id, troop_id, address) values ($1, $2, '東京都')`, [SCOUT, TROOP]);
+    const asLeader = await asUser(db, leader, (tx) => tx.query(`select * from scout_private`));
+    const asAdmin = await asUser(db, admin, (tx) => tx.query(`select * from scout_private`));
+    expect(asLeader.rows).toHaveLength(0);
+    expect(asAdmin.rows).toHaveLength(1);
+  });
+
+  it('migration 適用後に作るテーブルも authenticated から DELETE が剥奪される', async () => {
+    await db.exec(`create table public.future_table (id int primary key)`);
+    await expect(asUser(db, admin, (tx) => tx.query(`delete from future_table`))).rejects.toThrow(/permission denied/);
+  });
+});
