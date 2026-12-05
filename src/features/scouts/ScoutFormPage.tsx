@@ -20,6 +20,7 @@ import {
   SCOUT_STATUSES,
   type ScoutStatus,
 } from './eligibility';
+import { ScoutCommendations } from '../commendations/ScoutCommendations';
 import { fetchScoutPrivate, saveScoutPrivate, type ScoutPrivate } from './scoutPrivate';
 
 const GENDER_LABELS: Record<NonNullable<Scout['gender']>, string> = { male: '男', female: '女', other: 'その他' };
@@ -76,7 +77,10 @@ function ScoutDetail({ existing, troopId, canEdit }: { existing: Scout | null; t
         />
       )}
       {tab === 'basic' || !existing ? (
-        <ScoutForm existing={existing} troopId={troopId} canEdit={canEdit} />
+        <>
+          <ScoutForm existing={existing} troopId={troopId} canEdit={canEdit} />
+          {existing && <ScoutCommendations scoutId={existing.id} troopId={troopId} />}
+        </>
       ) : (
         <PrivatePanel scout={existing} troopId={troopId} />
       )}

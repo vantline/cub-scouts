@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { Activity, Attendance, Award, Completion, CurriculumItem, Den, Enrollment, Member, Scout } from '../../db/db';
+import type { Activity, Attendance, Award, Commendation, CurriculumItem, Completion, Den, Enrollment, Member, Scout } from '../../db/db';
 import { buildAttendanceReport, formatRate } from './attendanceReport';
 import { buildCurriculumReport } from './curriculumReport';
+import { buildCommendationReport } from './commendationReport';
 import { createXlsx } from './excel';
 import { buildWorkbook, workbookFileName } from './workbook';
 
@@ -206,6 +207,41 @@ describe('buildCurriculumReport', () => {
   });
 });
 
+const commendation = (id: string, activityId: string, kind: Commendation['kind'], title: string, target: string): Commendation => ({
+  ...base, id, activity_id: activityId, kind, title, note: null,
+  scout_id: kind === 'individual' ? target : null, den_id: kind === 'den' ? target : null,
+});
+const commendationInput = {
+  ...yearRange, ...noFilter, startMonth: 4, scouts, enrollments, dens,
+  activities: [act('a1', '2026-04-12'), act('a3', '2026-06-01'), act('old', '2026-03-29')],
+  attendances: [att('a1', 's1', 'present'), att('a1', 's3', 'late'), att('a1', 's2', 'present'), att('a3', 's2', 'present')],
+  commendations: [
+    commendation('c1', 'a1', 'den', '元気賞', 'd1'),
+    commendation('c2', 'a3', 'individual', 'がんばった賞', 's2'),
+    commendation('c3', 'old', 'individual', '前年度の賞', 's1'),
+  ],
+};
+
+describe('buildCommendationReport', () => {
+  it('スカウト別（0回の人も出す）・組別（組賞の数だけ）・明細', () => {
+    const r = buildCommendationReport(commendationInput);
+    expect(r.scoutRows.map((x) => [x.scout.id, x.counts.individual, x.counts.den, x.counts.total])).toEqual([
+      ['s1', 0, 1, 1],
+      ['s3', 0, 1, 1],
+      ['s2', 1, 0, 1],
+    ]);
+    expect(r.denRows.map((x) => [x.den.id, x.count])).toEqual([['d1', 1], ['d2', 0]]);
+    expect(r.entries.map((e) => [e.commendation.id, e.recipients])).toEqual([['c1', ['s1', 's3']], ['c2', ['s2']]]);
+  });
+
+  it('組で絞り込むと、その組の組賞と組のスカウトの個人賞だけ', () => {
+    const r = buildCommendationReport({ ...commendationInput, denId: 'd2' });
+    expect(r.scoutRows.map((x) => x.scout.id)).toEqual(['s2']);
+    expect(r.denRows.map((x) => x.den.id)).toEqual(['d2']);
+    expect(r.entries.map((e) => e.commendation.id)).toEqual(['c2']);
+  });
+});
+
 describe('Excel 出力', () => {
   const members = [{ id: 'm1', troop_id: T, user_id: 'u1', display_name: '隊長', role: 'admin', active: true } as Member];
   const wbInput = {
@@ -224,9 +260,11 @@ describe('Excel 出力', () => {
     }),
     cubbook: buildCurriculumReport({ ...curriculumInput, bookType: 'cubbook' }),
     challenge: buildCurriculumReport({ ...curriculumInput, bookType: 'challenge' }),
+    commendation: buildCommendationReport(commendationInput),
     members,
+    scouts,
   };
-  const SHEETS = ['条件', '出欠表', 'カブブック（くま）', 'カブブック（うさぎ）', 'チャレンジ章', '履修明細'];
+  const SHEETS = ['条件', '出欠表', 'カブブック（くま）', 'カブブック（うさぎ）', 'チャレンジ章', '履修明細', '表彰', '表彰明細'];
 
   it('シートの中身（記号・合計・明細）', () => {
     const sheets = buildWorkbook(wbInput);
@@ -254,6 +292,15 @@ describe('Excel 出力', () => {
       [{ date: '2026-06-01' }, '課程の授与', '氏名s1', 'うさぎ', '隊長'],
       [{ date: '2026-07-01' }, '章の取得', '氏名s2', '名1', '（未送信）'],
       [{ date: '2027-01-01' }, '細目の完了', '氏名s1', '名U', '（未送信）'],
+    ]);
+
+    const awards = sheets[6].rows;
+    expect(awards[0]).toEqual(['組', '氏名', 'ふりがな', '個人賞', '組賞', '合計', '受けた賞']);
+    expect(awards[1]).toEqual(['1組', '氏名s1', 'あ', 0, 1, 1, '元気賞']);
+    expect(awards.slice(5)).toEqual([['組', '組賞', '受けた賞'], ['1組', 1, '元気賞'], ['2組', 0, '']]);
+    expect(sheets[7].rows.slice(1).map((r) => [r[0], r[2], r[3], r[4], r[5], r[6]])).toEqual([
+      [{ date: '2026-04-12' }, '組賞', '元気賞', '1組', '氏名s1・氏名s3', 2],
+      [{ date: '2026-06-01' }, '個人賞', 'がんばった賞', '', '氏名s2', 1],
     ]);
   });
 

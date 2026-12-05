@@ -29,6 +29,10 @@ db.version(1).stores({
   troops:       'id',
   sync_state:   'table',
 });
+// v2：表彰を追加
+db.version(2).stores({
+  commendations: 'id, troop_id, _dirty, activity_id, scout_id',
+});
 ```
 
 ## 書き込み（ローカル）
@@ -55,7 +59,7 @@ namespaceにはアプリ固有の固定UUIDを1つ決めて `src/lib/uuid.ts` �
 
 ## push
 
-1. テーブルを**親から子の順**に処理する：scouts → dens → enrollments → activities → attendances → completions → awards
+1. テーブルを**親から子の順**に処理する：scouts → dens → enrollments → activities → attendances → completions → awards → commendations
 2. 各テーブルについて `_dirty = 1` の行（拒否済みで再編集されていない行は除く）を最大500件ずつ取り出し、ローカル専用のカラムと `server_updated_at` / `updated_by` を除いて `supabase.from(t).upsert(rows, { onConflict: 'id', defaultToNull: false }).select()` を送る
 3. 成功したら、**送信時点の client_updated_at から変わっていない行だけ** を更新する（push中に再編集された行はdirtyのまま残す）
    - 返ってきた行（＝書き込まれた行）は、サーバーの値（`server_updated_at`、`updated_by` を含む）で置き換えて `_dirty = 0` にする

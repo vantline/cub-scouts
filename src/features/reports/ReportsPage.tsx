@@ -14,13 +14,16 @@ import { useMyMember } from '../members/useMyMember';
 import { ATTENDANCE_MARKS, buildAttendanceReport, formatRate, type AttendanceReport } from './attendanceReport';
 import { buildCurriculumReport, type CurriculumColumn, type CurriculumReport, type CurriculumSection } from './curriculumReport';
 import { clampPeriod, type ReportFilter } from './scope';
+import { buildCommendationReport, type CommendationReport } from './commendationReport';
+import { CommendationTables } from './CommendationTables';
 import { useReportData, type ReportData } from './useReportData';
 
-type View = 'attendance' | 'cubbook' | 'challenge';
+type View = 'attendance' | 'cubbook' | 'challenge' | 'commendation';
 const VIEWS: [View, string][] = [
   ['attendance', '出欠'],
   ['cubbook', 'カブブック'],
   ['challenge', 'チャレンジ章'],
+  ['commendation', '表彰'],
 ];
 
 /** 照会（出欠・ブック履修状況）と Excel 出力。PC の広い画面向け（スマホでは横にスクロールする） */
@@ -72,10 +75,11 @@ export function ReportsPage() {
       attendance: buildAttendanceReport(common),
       cubbook: buildCurriculumReport({ ...common, bookType: 'cubbook' }),
       challenge: buildCurriculumReport({ ...common, bookType: 'challenge' }),
+      commendation: buildCommendationReport({ ...common, startMonth }),
     };
     // filter はURLから毎回作るので、中身で比較する
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, fiscalYear, filter.from, filter.to, filter.denId, yearStart, yearEnd]);
+  }, [data, fiscalYear, filter.from, filter.to, filter.denId, yearStart, yearEnd, startMonth]);
 
   if (me.state === 'loading' || data === undefined) return <p className="text-gray-500">読み込み中…</p>;
   if (!troopId || !data || !reports) return <Notice tone="warn">隊のメンバーとして登録されていません。</Notice>;
@@ -139,13 +143,14 @@ export function ReportsPage() {
       {view === 'attendance' && <AttendanceMatrix report={reports.attendance} />}
       {view === 'cubbook' && <CubbookMatrix report={reports.cubbook} />}
       {view === 'challenge' && <ChallengeMatrix report={reports.challenge} />}
+      {view === 'commendation' && <CommendationTables report={reports.commendation} scouts={data.scouts} />}
     </div>
   );
 }
 
 function ExcelButton(props: {
   data: ReportData;
-  reports: { attendance: AttendanceReport; cubbook: CurriculumReport; challenge: CurriculumReport };
+  reports: { attendance: AttendanceReport; cubbook: CurriculumReport; challenge: CurriculumReport; commendation: CommendationReport };
   troopName: string;
   fiscalYear: number;
   from: string;
@@ -175,6 +180,7 @@ function ExcelButton(props: {
         lastSyncedAt: lastSyncedAt ?? null,
         pending: pending ?? 0,
         members: props.data.members,
+        scouts: props.data.scouts,
         ...props.reports,
       };
       downloadFile(await createXlsx(buildWorkbook(input)), workbookFileName(input));

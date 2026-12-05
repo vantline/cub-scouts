@@ -8,6 +8,7 @@ import { attendanceId } from '../../lib/uuid';
 import { Button, Notice } from '../../app/ui';
 import { activityKindLabel } from '../activities/labels';
 import { useMyMember } from '../members/useMyMember';
+import { CommendationSection } from '../commendations/CommendationSection';
 import { MissingBirthDateNotice } from '../scouts/MissingBirthDateNotice';
 import { ATTENDANCE_LABELS, buildRoster, type AttendanceStatus, type RosterRow } from './roster';
 
@@ -173,6 +174,13 @@ function AttendanceSheet({ activity, startMonth }: { activity: Activity; startMo
               </ul>
             </section>
           ))}
+
+          <CommendationSection
+            activity={activity}
+            fiscalYear={fiscalYear}
+            startMonth={startMonth}
+            scouts={roster.groups.flatMap((g) => g.rows.map((r) => r.scout))}
+          />
         </>
       )}
     </div>

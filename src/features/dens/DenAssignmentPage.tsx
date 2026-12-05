@@ -8,6 +8,8 @@ import { RANK_LABELS, type Rank } from '../curriculum/tree';
 import { buildScoutGroups } from '../attendance/roster';
 import { useFiscalYear } from '../fiscalYear/useFiscalYear';
 import { useMyMember } from '../members/useMyMember';
+import { summarizeTitles, type DenCommendationCount } from '../commendations/commendations';
+import { useYearCommendations } from '../commendations/useYearCommendations';
 import { MissingBirthDateNotice } from '../scouts/MissingBirthDateNotice';
 import {
   countKuma,
@@ -27,7 +29,8 @@ import {
 export function DenAssignmentPage() {
   const me = useMyMember();
   const troopId = me.state === 'ok' ? me.member.troop_id : null;
-  const { fiscalYear } = useFiscalYear();
+  const { fiscalYear, startMonth } = useFiscalYear();
+  const awards = useYearCommendations(troopId, fiscalYear, startMonth);
   const data = useLiveQuery(async () => {
     if (!troopId) return null;
     const [scouts, dens, enrollments] = await Promise.all([
@@ -44,12 +47,20 @@ export function DenAssignmentPage() {
 
   if (me.state !== 'ok' || !data) return <p className="text-gray-500">読み込み中…</p>;
   if (!me.isAdmin) return <Notice tone="warn">組と役割の設定は管理者（隊長など）が行います。</Notice>;
-  return <DenAssignment troopId={me.member.troop_id} fiscalYear={fiscalYear} {...data} />;
+  return <DenAssignment troopId={me.member.troop_id} fiscalYear={fiscalYear} denAwards={awards?.byDen ?? new Map()} {...data} />;
 }
 
-type Props = { troopId: string; fiscalYear: number; scouts: Scout[]; dens: Den[]; enrollments: Enrollment[] };
+type Props = {
+  troopId: string;
+  fiscalYear: number;
+  scouts: Scout[];
+  dens: Den[];
+  enrollments: Enrollment[];
+  /** 組ごとのその年度の組賞 */
+  denAwards: Map<string, DenCommendationCount>;
+};
 
-function DenAssignment({ troopId, fiscalYear, scouts, dens, enrollments }: Props) {
+function DenAssignment({ troopId, fiscalYear, scouts, dens, enrollments, denAwards }: Props) {
   const yearDens = useMemo(
     () =>
       dens
@@ -179,6 +190,7 @@ function DenAssignment({ troopId, fiscalYear, scouts, dens, enrollments }: Props
                   {terms.length === 2 && '（くまが2人以下なので中期なし）'}
                 </span>
               </h2>
+              <DenAwardLine award={denAwards.get(den.id)} />
               {conflicts.length > 0 && (
                 <Notice tone="warn">
                   {conflicts.map((c) => `${TERM_LABELS[c.term]}の${ROLE_LABELS[c.role]}が${c.count}人います`).join('。')}
@@ -225,6 +237,15 @@ function DenAssignment({ troopId, fiscalYear, scouts, dens, enrollments }: Props
 
       {rosterScouts.length === 0 && <Notice tone="warn">{fiscalYear}年度の名簿に入るスカウトがいません。</Notice>}
     </div>
+  );
+}
+
+function DenAwardLine({ award }: { award: DenCommendationCount | undefined }) {
+  return (
+    <p className="text-sm text-gray-600">
+      組賞 <span className="font-bold text-bark-900">{award?.count ?? 0}</span>回
+      {award && award.count > 0 && `：${summarizeTitles(award.titles)}`}
+    </p>
   );
 }
 

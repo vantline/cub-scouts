@@ -6,6 +6,7 @@ import { Input, Notice } from '../../app/ui';
 import { RANK_LABELS } from '../curriculum/tree';
 import { useFiscalYear } from '../fiscalYear/useFiscalYear';
 import { useMyMember } from '../members/useMyMember';
+import { useYearCommendations } from '../commendations/useYearCommendations';
 import {
   gradeLabel,
   isCurrentlyOnRoster,
@@ -28,7 +29,8 @@ const VIEWS: [View, string][] = [
 export function ScoutListPage() {
   const me = useMyMember();
   const troopId = me.state === 'ok' ? me.member.troop_id : null;
-  const { fiscalYear } = useFiscalYear();
+  const { fiscalYear, startMonth } = useFiscalYear();
+  const awards = useYearCommendations(troopId, fiscalYear, startMonth);
   const [params, setParams] = useSearchParams();
   const view: View = (VIEWS.find(([v]) => v === params.get('view'))?.[0] ?? 'roster') as View;
   const q = params.get('q') ?? '';
@@ -110,12 +112,12 @@ export function ScoutListPage() {
         </p>
       )}
 
-      <ScoutRows scouts={filtered.main} fiscalYear={fiscalYear} denByScout={data.denByScout} empty="該当するスカウトはいません" />
+      <ScoutRows scouts={filtered.main} fiscalYear={fiscalYear} denByScout={data.denByScout} awardCount={(id) => awards?.byScout.get(id)?.total ?? 0} empty="該当するスカウトはいません" />
 
       {filtered.outside.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-sm font-bold text-gray-500">名簿の対象外（在籍）</h2>
-          <ScoutRows scouts={filtered.outside} fiscalYear={fiscalYear} denByScout={data.denByScout} showReason />
+          <ScoutRows scouts={filtered.outside} fiscalYear={fiscalYear} denByScout={data.denByScout} awardCount={(id) => awards?.byScout.get(id)?.total ?? 0} showReason />
         </section>
       )}
       {!me.isAdmin && <Notice>スカウトの登録・編集は管理者（隊長など）が行います。</Notice>}
@@ -127,12 +129,15 @@ function ScoutRows({
   scouts,
   fiscalYear,
   denByScout,
+  awardCount,
   empty,
   showReason,
 }: {
   scouts: Scout[];
   fiscalYear: number;
   denByScout: Map<string, Den>;
+  /** 選択中の年度の受賞数（個人賞＋組賞） */
+  awardCount: (scoutId: string) => number;
   empty?: string;
   showReason?: boolean;
 }) {
@@ -165,6 +170,9 @@ function ScoutRows({
                   </span>
                 )}
                 {den && <span className="rounded bg-brand-100 px-1.5 py-0.5 text-brand-800">{den.name}</span>}
+                {awardCount(s.id) > 0 && (
+                  <span className="rounded bg-bark-100 px-1.5 py-0.5 text-bark-900">賞 {awardCount(s.id)}</span>
+                )}
                 {status !== 'active' && (
                   <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900">
                     {SCOUT_STATUS_LABELS[status]}

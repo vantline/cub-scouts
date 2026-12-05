@@ -7,6 +7,7 @@ DDLの正本は `supabase/migrations/` にある。この文書はその概要�
 - `20261205000000_grant_table_privileges.sql` … `authenticated` へのテーブル権限の付与（最近の Supabase は自動で付けないため。anon には付与しない、DELETE は付与しない）
 - `20261206000000_spec_revision.sql` … 仕様の見直し（活動の種別を4種に、出欠を5種に、履修マスタを 分類→課目→細目 に。既存の行も書き換える）
 - `20261207000000_scout_status_and_roles.sql` … 管理画面（スカウトの状態を 在籍／休隊／退団 に。上進は在籍に戻す。役割を 組長／次長 に限る）
+- `20261208000000_commendations.sql` … 表彰（commendations）
 
 トリガー・RLS・権限のテストは `supabase/tests/`（PGlite 上で migration を適用して実行する。`pnpm test`）。
 
@@ -36,6 +37,7 @@ DDLの正本は `supabase/migrations/` にある。この文書はその概要�
 | curriculum_items | 履修マスタ | pullのみ | いずれかの隊のadmin | (book_type, code) 一意 |
 | completions | 履修の完了（カブブックの細目・チャレンジ章の課目） | ○ | 全リーダー | (scout_id, item_id) 一意 |
 | awards | カブブックの課程（年次）の修了 | ○ | 全リーダー | (scout_id, item_id) 一意 |
+| commendations | 表彰（個人賞・組賞） | ○ | 全リーダー | kind に応じて scout_id / den_id のどちらか一方 |
 
 ## 各テーブルの主な項目
 
@@ -69,6 +71,13 @@ DDLの正本は `supabase/migrations/` にある。この文書はその概要�
 **completions**：scout_id, item_id(カブブックは細目、チャレンジ章は課目), completed_on(完了日・取得日), note。認定したリーダーは updated_by で表す
 
 **awards**：scout_id, item_id(カブブックの年次ノード), completed_on(修了日), awarded_on(授与日), note
+
+**commendations**（表彰。`docs/screens.md`「表彰の仕様」）：activity_id(紐づく活動), kind(individual=個人賞 / den=組賞), title(賞の名前。自由入力), scout_id(個人賞の受賞者), den_id(組賞の組), note
+- kind = individual なら scout_id 必須・den_id は null、kind = den なら den_id 必須・scout_id は null（check 制約）
+- id は UUIDv4（同じ活動で同じ賞を2回出すこともあるので、自然キーから作らない）
+- 組賞を受けたスカウトは保存しない。出欠から毎回計算する（下記の画面の仕様）
+- 賞にポイントや優劣は持たせない
+- 賞の名前は空白だけ・100文字超を受け付けない（`commendations_title_check`）
 
 ## 未確定・要確認
 

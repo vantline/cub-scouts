@@ -120,6 +120,16 @@ export type Database = {
           note: string | null;
         }
       >;
+      commendations: Row<
+        Sync & {
+          activity_id: string;
+          kind: 'individual' | 'den';
+          title: string;
+          scout_id: string | null;
+          den_id: string | null;
+          note: string | null;
+        }
+      >;
       awards: Row<
         Sync & {
           scout_id: string;

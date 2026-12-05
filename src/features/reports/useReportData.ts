@@ -6,7 +6,7 @@ export function useReportData(troopId: string | null) {
   return useLiveQuery(async () => {
     if (!troopId) return null;
     const byTroop = <T extends { troop_id: string }>(rows: T[]) => rows.filter((r) => r.troop_id === troopId);
-    const [scouts, enrollments, dens, activities, attendances, completions, awards, items, members] = await Promise.all([
+    const [scouts, enrollments, dens, activities, attendances, completions, awards, items, members, commendations] = await Promise.all([
       db.scouts.where('troop_id').equals(troopId).toArray(),
       db.enrollments.where('troop_id').equals(troopId).toArray(),
       db.dens.where('troop_id').equals(troopId).toArray(),
@@ -16,6 +16,7 @@ export function useReportData(troopId: string | null) {
       db.awards.where('troop_id').equals(troopId).toArray(),
       db.curriculum_items.toArray(),
       db.members.toArray(),
+      db.commendations.where('troop_id').equals(troopId).toArray(),
     ]);
     return {
       scouts,
@@ -27,6 +28,7 @@ export function useReportData(troopId: string | null) {
       awards,
       items,
       members: byTroop(members),
+      commendations,
     };
   }, [troopId]);
 }

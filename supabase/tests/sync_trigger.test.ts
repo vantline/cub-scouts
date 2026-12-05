@@ -137,7 +137,7 @@ describe('RLS と権限', () => {
 
   it('authenticated は同期に必要なテーブルを読める（GRANT 漏れで permission denied にならない）', async () => {
     for (const table of ['troops', 'members', 'curriculum_items', 'scouts', 'dens', 'enrollments',
-      'activities', 'attendances', 'completions', 'awards']) {
+      'activities', 'attendances', 'completions', 'awards', 'commendations']) {
       await expect(asUser(db, leader, (tx) => tx.query(`select * from ${table}`)), table).resolves.toBeDefined();
     }
     const troops = await asUser(db, leader, (tx) => tx.query(`select id from troops`));
@@ -223,6 +223,28 @@ describe('2026-12 管理画面（スカウトの状態・組の役割）', () =>
     ).rejects.toThrow(/enrollments_role_term1_check/);
     await expect(
       asUser(db, leader, (tx) => upsert(tx, 'enrollments', enrollment(null, '2026-12-04T00:00:00Z'))),
+    ).rejects.toThrow(/row-level security/);
+  });
+});
+
+describe('2026-12 表彰', () => {
+  const row = (extra: Record<string, unknown>) => ({
+    id: '60000000-0000-4000-8000-000000000001', troop_id: TROOP, activity_id: ACTIVITY, kind: 'individual', title: 'がんばった賞',
+    scout_id: SCOUT, den_id: null, client_updated_at: '2026-12-02T00:00:00Z', ...extra,
+  });
+
+  it('全リーダーが登録でき、個人賞はスカウト・組賞は組のどちらか一方だけ', async () => {
+    await asUser(db, leader, (tx) => upsert(tx, 'commendations', row({})));
+    const res = await db.query<{ updated_by: string }>(`select updated_by from commendations`);
+    expect(res.rows[0].updated_by).toBe(LEADER);
+    await expect(
+      asUser(db, leader, (tx) => upsert(tx, 'commendations', row({ id: '60000000-0000-4000-8000-000000000002', kind: 'den' }))),
+    ).rejects.toThrow(/commendations_target_check/);
+    await expect(
+      asUser(db, leader, (tx) => upsert(tx, 'commendations', row({ id: '60000000-0000-4000-8000-000000000003', title: '  ' }))),
+    ).rejects.toThrow(/commendations_title_check/);
+    await expect(
+      asUser(db, outsider, (tx) => upsert(tx, 'commendations', row({ id: '60000000-0000-4000-8000-000000000004' }))),
     ).rejects.toThrow(/row-level security/);
   });
 });

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PGlite } from '@electric-sql/pglite';
 import { createTestDb } from '../../supabase/tests/pglite';
 import { createPgliteRemote, fakeAuth, type TestRemote } from '../test/pgliteRemote';
-import { createDb, type AppDb } from '../db/db';
+import { createDb, PULL_TABLES, type AppDb } from '../db/db';
 import { patchRow, saveRow, softDelete } from '../db/write';
 import { attendanceId } from '../lib/uuid';
 import { SYNC_TIMEOUT_MESSAGE, SyncEngine } from './engine';
@@ -387,7 +387,7 @@ describe('排他', () => {
     expect(runs[0]).toBe(runs[1]);
     await Promise.all(runs);
     expect(maxActive).toBe(1);
-    expect(calls).toBe(2 * 10); // 1回目 + まとめた再実行1回 × 10テーブル
+    expect(calls).toBe(2 * PULL_TABLES.length); // 1回目 + まとめた再実行1回 × pull するテーブルの数
   });
 });
 

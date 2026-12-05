@@ -3,12 +3,14 @@
  * 集計は画面と同じ attendanceReport / curriculumReport を使う（CLAUDE.md 方針7）。
  * 書式を付けてファイルにするのは excel.ts（ExcelJS を動的に読み込む）。
  */
-import type { Award, Completion, Member } from '../../db/db';
+import type { Award, Commendation, Completion, Member, Scout } from '../../db/db';
 import { activityKindLabel } from '../activities/labels';
 import { ATTENDANCE_LABELS } from '../attendance/roster';
 import { BOOK_TYPE_LABELS, itemLabel, pathOf } from '../curriculum/tree';
 import { ATTENDANCE_MARKS, formatRate, type AttendanceReport } from './attendanceReport';
 import type { CurriculumReport, CurriculumSection } from './curriculumReport';
+import type { CommendationReport } from './commendationReport';
+import { COMMENDATION_KIND_LABELS, summarizeTitles } from '../commendations/commendations';
 
 /** 日付は { date: 'YYYY-MM-DD' } で渡し、Excel の日付型にする */
 export type Cell = string | number | null | { date: string };
@@ -35,7 +37,10 @@ export type WorkbookInput = {
   attendance: AttendanceReport;
   cubbook: CurriculumReport;
   challenge: CurriculumReport;
+  commendation: CommendationReport;
   members: Member[];
+  /** 表彰の明細で受賞者の名前を出すため */
+  scouts: Scout[];
 };
 
 const d = (date: string | null | undefined): Cell => (date ? { date } : null);
@@ -50,6 +55,8 @@ export function buildWorkbook(input: WorkbookInput): Sheet[] {
     ...input.cubbook.sections.map(cubbookSheet),
     challengeSheet(input.challenge),
     detailSheet(input),
+    commendationSheet(input.commendation),
+    commendationDetailSheet(input),
   ];
 }
 
@@ -206,6 +213,40 @@ function detailSheet(input: WorkbookInput): Sheet {
     rows: [['日付', '種別', '組', '氏名', 'ブック', '年次・分類', '項目', 'メモ', '記録者'], ...lines.map((l) => l.cells)],
     widths: [11, 10, 8, 14, 12, 14, 48, 24, 12],
   };
+}
+
+/** 表彰：スカウト別（個人賞・組賞・合計）と、その下に組別（組賞の数） */
+function commendationSheet(r: CommendationReport): Sheet {
+  const rows: Cell[][] = [['組', '氏名', 'ふりがな', '個人賞', '組賞', '合計', '受けた賞']];
+  for (const x of r.scoutRows) {
+    rows.push([x.den?.name ?? '組未設定', x.scout.name, x.scout.name_kana, x.counts.individual, x.counts.den, x.counts.total, summarizeTitles(x.counts.titles)]);
+  }
+  rows.push([], ['組', '組賞', '受けた賞']);
+  for (const x of r.denRows) rows.push([x.den.name, x.count, summarizeTitles(x.titles)]);
+  return { name: '表彰', headerRows: 1, frozenCols: 0, rows, widths: [10, 14, 16, 8, 8, 8, 48] };
+}
+
+/** 表彰の明細：期間内の表彰を日付順に1行ずつ（組賞は受賞者をまとめて1行） */
+function commendationDetailSheet(input: WorkbookInput): Sheet {
+  const leaderName = new Map(input.members.map((m) => [m.user_id, m.display_name]));
+  const scoutName = new Map(input.scouts.map((s) => [s.id, s.name]));
+  const who = (c: Commendation) => (c.updated_by ? (leaderName.get(c.updated_by) ?? '') : '（未送信）');
+  const rows: Cell[][] = [['日付', '活動', '種類', '賞の名前', '組', '受賞者', '人数', 'メモ', '記録者']];
+  for (const e of input.commendation.entries) {
+    const c = e.commendation;
+    rows.push([
+      d(e.activity.held_on),
+      e.activity.title,
+      COMMENDATION_KIND_LABELS[c.kind],
+      c.title,
+      c.kind === 'den' ? (e.den?.name ?? '（削除された組）') : '',
+      e.recipients.map((id) => scoutName.get(id) ?? '（不明）').join('・'),
+      e.recipients.length,
+      c.note,
+      who(c),
+    ]);
+  }
+  return { name: '表彰明細', headerRows: 1, frozenCols: 0, rows, widths: [11, 20, 8, 20, 8, 40, 6, 24, 12] };
 }
 
 /** ファイル名：カブ隊_2026年度_1組_20261205.xlsx */
