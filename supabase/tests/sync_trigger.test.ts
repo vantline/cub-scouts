@@ -137,7 +137,7 @@ describe('RLS と権限', () => {
 
   it('authenticated は同期に必要なテーブルを読める（GRANT 漏れで permission denied にならない）', async () => {
     for (const table of ['troops', 'members', 'curriculum_items', 'scouts', 'dens', 'enrollments',
-      'activities', 'attendances', 'completions', 'awards', 'commendations']) {
+      'activities', 'attendances', 'completions', 'awards', 'commendations', 'sign_checks']) {
       await expect(asUser(db, leader, (tx) => tx.query(`select * from ${table}`)), table).resolves.toBeDefined();
     }
     const troops = await asUser(db, leader, (tx) => tx.query(`select id from troops`));
@@ -246,5 +246,47 @@ describe('2026-12 表彰', () => {
     await expect(
       asUser(db, outsider, (tx) => upsert(tx, 'commendations', row({ id: '60000000-0000-4000-8000-000000000004' }))),
     ).rejects.toThrow(/row-level security/);
+  });
+});
+
+describe('2026-12 サインの確認', () => {
+  const ITEM = '70000000-0000-4000-8000-000000000001';
+  const COMPLETION = '71000000-0000-4000-8000-000000000001';
+  const check = (extra: Record<string, unknown>) => ({
+    id: '72000000-0000-4000-8000-000000000001', troop_id: TROOP, completion_id: COMPLETION, completed_on: '2026-12-06',
+    client_updated_at: '2026-12-06T01:00:00Z', ...extra,
+  });
+
+  beforeEach(async () => {
+    await db.query(`insert into curriculum_items (id, book_type, level, code, name, sort_order) values ($1, 'cubbook', 1, 'K', 'くま', 1)`, [ITEM]);
+    await asUser(db, admin, (tx) =>
+      upsert(tx, 'completions', {
+        id: COMPLETION, troop_id: TROOP, scout_id: SCOUT, item_id: ITEM, completed_on: '2026-12-06', client_updated_at: '2026-12-06T00:00:00Z',
+      }),
+    );
+  });
+
+  it('全リーダーがチェックでき、チェックした人が残る。完了記録の認定者は変わらない', async () => {
+    await asUser(db, leader, (tx) => upsert(tx, 'sign_checks', check({})));
+    const res = await db.query(`select updated_by, deleted_at from sign_checks`);
+    expect(res.rows).toEqual([{ updated_by: LEADER, deleted_at: null }]);
+    const c = await db.query(`select updated_by from completions where id = $1`, [COMPLETION]);
+    expect(c.rows).toEqual([{ updated_by: ADMIN }]);
+  });
+
+  it('チェックを外す（論理削除）と、ほかのリーダーの新しい操作が勝つ（LWW）', async () => {
+    await asUser(db, leader, (tx) => upsert(tx, 'sign_checks', check({})));
+    await asUser(db, admin, (tx) => upsert(tx, 'sign_checks', check({ deleted_at: '2026-12-06T02:00:00Z', client_updated_at: '2026-12-06T02:00:00Z' })));
+    await asUser(db, leader, (tx) => upsert(tx, 'sign_checks', check({ client_updated_at: '2026-12-06T01:30:00Z' })));
+    const res = await db.query<{ deleted_at: unknown }>(`select deleted_at from sign_checks`);
+    expect(res.rows[0].deleted_at).not.toBeNull();
+  });
+
+  it('別の隊のリーダーはチェックできない。1つの完了記録に1行だけ', async () => {
+    await expect(asUser(db, outsider, (tx) => upsert(tx, 'sign_checks', check({})))).rejects.toThrow(/row-level security/);
+    await asUser(db, leader, (tx) => upsert(tx, 'sign_checks', check({})));
+    await expect(
+      asUser(db, leader, (tx) => upsert(tx, 'sign_checks', check({ id: '72000000-0000-4000-8000-000000000002' }))),
+    ).rejects.toThrow(/sign_checks_completion_id_key/);
   });
 });

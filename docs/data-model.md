@@ -9,6 +9,7 @@ DDLの正本は `supabase/migrations/` にある。この文書はその概要�
 - `20261207000000_scout_status_and_roles.sql` … 管理画面（スカウトの状態を 在籍／休隊／退団 に。上進は在籍に戻す。役割を 組長／次長 に限る）
 - `20261208000000_commendations.sql` … 表彰（commendations）
 - `20261209000000_member_admin.sql` … リーダー管理の DB 関数（`admin_list_members` / `admin_add_member` / `admin_update_member` / `admin_set_member_active` / `admin_set_temp_password`。security definer で、最初に呼んだ人がその隊の admin か確かめる。anon からは呼べない）と、有効な管理者を最低1人残すトリガー（`trg_keep_one_admin`）
+- `20261210000000_sign_checks.sql` … サインの確認（sign_checks）
 
 トリガー・RLS・権限のテストは `supabase/tests/`（PGlite 上で migration を適用して実行する。`pnpm test`）。
 
@@ -39,6 +40,7 @@ DDLの正本は `supabase/migrations/` にある。この文書はその概要�
 | completions | 履修の完了（カブブックの細目・チャレンジ章の課目） | ○ | 全リーダー | (scout_id, item_id) 一意 |
 | awards | カブブックの課程（年次）の修了 | ○ | 全リーダー | (scout_id, item_id) 一意 |
 | commendations | 表彰（個人賞・組賞） | ○ | 全リーダー | kind に応じて scout_id / den_id のどちらか一方 |
+| sign_checks | サインの確認のチェック | ○ | 全リーダー | completion_id 一意 |
 
 ## 各テーブルの主な項目
 
@@ -79,6 +81,10 @@ DDLの正本は `supabase/migrations/` にある。この文書はその概要�
 - 組賞を受けたスカウトは保存しない。出欠から毎回計算する（下記の画面の仕様）
 - 賞にポイントや優劣は持たせない
 - 賞の名前は空白だけ・100文字超を受け付けない（`commendations_title_check`）
+
+**sign_checks**（サインの確認。`docs/screens.md`「サインの確認」）：completion_id(完了記録。1件に1行。id は UUIDv5), completed_on(チェックしたときの完了日)。チェックを外すと論理削除、付け直すと復活。updated_by がチェックしたリーダー
+- 完了記録の completed_on と違えば（別の日に付け直した）チェックは無効として扱う（`checkedCompletionIds`）
+- completions の updated_by（認定したリーダー）を上書きしないよう、completions の列にせず別テーブルにした
 
 ## 未確定・要確認
 

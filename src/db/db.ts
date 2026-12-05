@@ -20,6 +20,7 @@ export const SYNC_TABLES = [
   'activities',
   'attendances',
   'completions',
+  'sign_checks',
   'awards',
   'commendations',
 ] as const;
@@ -46,6 +47,7 @@ export type Attendance = LocalRow<'attendances'>;
 export type Completion = LocalRow<'completions'>;
 export type Award = LocalRow<'awards'>;
 export type Commendation = LocalRow<'commendations'>;
+export type SignCheck = LocalRow<'sign_checks'>;
 export type Troop = Tables<'troops'>;
 export type Member = Tables<'members'>;
 export type CurriculumItem = Tables<'curriculum_items'>;
@@ -67,6 +69,7 @@ export type AppDb = Dexie & {
   completions: EntityTable<Completion, 'id'>;
   awards: EntityTable<Award, 'id'>;
   commendations: EntityTable<Commendation, 'id'>;
+  sign_checks: EntityTable<SignCheck, 'id'>;
   curriculum_items: EntityTable<CurriculumItem, 'id'>;
   members: EntityTable<Member, 'id'>;
   troops: EntityTable<Troop, 'id'>;
@@ -92,6 +95,10 @@ export function createDb(name = 'cub-scouts'): AppDb {
   // v2：表彰（commendations）を追加
   db.version(2).stores({
     commendations: 'id, troop_id, _dirty, activity_id, scout_id',
+  });
+  // v3：サインの確認（sign_checks）を追加
+  db.version(3).stores({
+    sign_checks: 'id, troop_id, _dirty, completed_on',
   });
   return db;
 }

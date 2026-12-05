@@ -120,6 +120,12 @@ export type Database = {
           note: string | null;
         }
       >;
+      sign_checks: Row<
+        Sync & {
+          completion_id: string;
+          completed_on: string;
+        }
+      >;
       commendations: Row<
         Sync & {
           activity_id: string;

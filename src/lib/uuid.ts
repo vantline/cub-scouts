@@ -14,6 +14,8 @@ export const attendanceId = (activityId: string, scoutId: string) =>
   v5(`attendance:${activityId}:${scoutId}`, APP_UUID_NAMESPACE);
 export const completionId = (scoutId: string, itemId: string) =>
   v5(`completion:${scoutId}:${itemId}`, APP_UUID_NAMESPACE);
+/** サインの確認のチェック（完了記録1件に1行） */
+export const signCheckId = (completionId: string) => v5(`sign_check:${completionId}`, APP_UUID_NAMESPACE);
 export const awardId = (scoutId: string, itemId: string) =>
   v5(`award:${scoutId}:${itemId}`, APP_UUID_NAMESPACE);
 export const enrollmentId = (scoutId: string, fiscalYear: number) =>

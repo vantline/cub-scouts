@@ -8,6 +8,7 @@ describe('backLinkFor', () => {
     expect(backLinkFor('/reports')).toEqual({ to: '/', label: 'ホーム' });
     expect(backLinkFor('/curriculum')).toEqual({ to: '/', label: 'ホーム' });
     expect(backLinkFor('/curriculum/scouts/abc')).toEqual({ to: '/curriculum', label: 'ブックの記録' });
+    expect(backLinkFor('/curriculum/check')).toEqual({ to: '/curriculum', label: 'ブックの記録' });
     expect(backLinkFor('/activities/new')).toEqual({ to: '/', label: 'ホーム' });
     expect(backLinkFor('/activities/a1/attendance')).toEqual({ to: '/', label: 'ホーム' });
     expect(backLinkFor('/activities/a1/edit')).toEqual({ to: '/activities/a1/attendance', label: '出欠' });

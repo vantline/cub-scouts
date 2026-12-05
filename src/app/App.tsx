@@ -8,6 +8,7 @@ import { AttendancePage } from '../features/attendance/AttendancePage';
 import { SyncPage } from '../features/sync/SyncPage';
 import { CurriculumHomePage } from '../features/curriculum/CurriculumHomePage';
 import { ScoutCurriculumPage } from '../features/curriculum/ScoutCurriculumPage';
+import { SignChecklistPage } from '../features/curriculum/SignChecklistPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
 import { ScoutListPage } from '../features/scouts/ScoutListPage';
 import { ScoutFormPage } from '../features/scouts/ScoutFormPage';
@@ -30,6 +31,7 @@ export function App() {
             <Route path="/activities/:id/attendance" element={<AttendancePage />} />
             <Route path="/curriculum" element={<CurriculumHomePage />} />
             <Route path="/curriculum/scouts/:scoutId" element={<ScoutCurriculumPage />} />
+            <Route path="/curriculum/check" element={<SignChecklistPage />} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/admin/scouts" element={<ScoutListPage />} />
             <Route path="/admin/scouts/new" element={<ScoutFormPage />} />

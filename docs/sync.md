@@ -33,6 +33,10 @@ db.version(1).stores({
 db.version(2).stores({
   commendations: 'id, troop_id, _dirty, activity_id, scout_id',
 });
+// v3：サインの確認を追加
+db.version(3).stores({
+  sign_checks: 'id, troop_id, _dirty, completed_on',
+});
 ```
 
 ## 書き込み（ローカル）
@@ -54,12 +58,13 @@ db.version(2).stores({
 | completions | `completion:${scout_id}:${item_id}` |
 | awards | `award:${scout_id}:${item_id}` |
 | enrollments | `enrollment:${scout_id}:${fiscal_year}` |
+| sign_checks | `sign_check:${completion_id}` |
 
 namespaceにはアプリ固有の固定UUIDを1つ決めて `src/lib/uuid.ts` に定数として置く。サーバー側にも自然キーのunique制約があり、トリガーで `id` を変更できないようにしているので、二重に守られる。
 
 ## push
 
-1. テーブルを**親から子の順**に処理する：scouts → dens → enrollments → activities → attendances → completions → awards → commendations
+1. テーブルを**親から子の順**に処理する：scouts → dens → enrollments → activities → attendances → completions → sign_checks → awards → commendations
 2. 各テーブルについて `_dirty = 1` の行（拒否済みで再編集されていない行は除く）を最大500件ずつ取り出し、ローカル専用のカラムと `server_updated_at` / `updated_by` を除いて `supabase.from(t).upsert(rows, { onConflict: 'id', defaultToNull: false }).select()` を送る
 3. 成功したら、**送信時点の client_updated_at から変わっていない行だけ** を更新する（push中に再編集された行はdirtyのまま残す）
    - 返ってきた行（＝書き込まれた行）は、サーバーの値（`server_updated_at`、`updated_by` を含む）で置き換えて `_dirty = 0` にする

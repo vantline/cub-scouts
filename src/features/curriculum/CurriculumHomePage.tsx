@@ -6,6 +6,7 @@ import { formatDateJa } from '../../lib/dates';
 import { STALL_DAYS, type Stall } from './stall';
 import { RANK_LABELS, RANKS, type Rank } from './tree';
 import { useStalledScouts } from './useCurriculumData';
+import { SignChecklistLink } from './SignChecklistPage';
 
 /** 表示する年次の順（上の年次から） */
 const RANK_ORDER: readonly Rank[] = [...RANKS].reverse();
@@ -16,7 +17,7 @@ const RANK_ORDER: readonly Rank[] = [...RANKS].reverse();
  * カブブックが STALL_DAYS 日以上進んでいない人には日数を出し、その人だけに絞り込める（URL の stalled=1。ホームの知らせから来る）。
  */
 export function CurriculumHomePage() {
-  const { result, fiscalYear, loading, stalled } = useStalledScouts();
+  const { result, fiscalYear, loading, stalled, troopId } = useStalledScouts();
   const [params, setParams] = useSearchParams();
   if (loading || !result || !stalled) return <p className="text-gray-500">読み込み中…</p>;
   const onlyStalled = params.get('stalled') === '1' && stalled.size > 0;
@@ -28,6 +29,7 @@ export function CurriculumHomePage() {
   return (
     <div className="space-y-3">
       <h1 className="text-xl font-bold">ブックの記録</h1>
+      {troopId && <SignChecklistLink troopId={troopId} />}
       <MissingBirthDateNotice count={result.missingBirthDate} />
       {stalled.size > 0 && (
         <Notice tone="warn">

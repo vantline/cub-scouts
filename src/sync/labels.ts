@@ -11,6 +11,7 @@ export const TABLE_LABELS: Record<string, string> = {
   completions: 'ブック履修',
   awards: '修了記録',
   commendations: '表彰',
+  sign_checks: 'サインの確認',
 };
 
 export const tableLabel = (table: string) => TABLE_LABELS[table] ?? table;
