@@ -8,6 +8,7 @@ DDLの正本は `supabase/migrations/` にある。この文書はその概要�
 - `20261206000000_spec_revision.sql` … 仕様の見直し（活動の種別を4種に、出欠を5種に、履修マスタを 分類→課目→細目 に。既存の行も書き換える）
 - `20261207000000_scout_status_and_roles.sql` … 管理画面（スカウトの状態を 在籍／休隊／退団 に。上進は在籍に戻す。役割を 組長／次長 に限る）
 - `20261208000000_commendations.sql` … 表彰（commendations）
+- `20261209000000_member_admin.sql` … リーダー管理の DB 関数（`admin_list_members` / `admin_add_member` / `admin_update_member` / `admin_set_member_active` / `admin_set_temp_password`。security definer で、最初に呼んだ人がその隊の admin か確かめる。anon からは呼べない）と、有効な管理者を最低1人残すトリガー（`trg_keep_one_admin`）
 
 トリガー・RLS・権限のテストは `supabase/tests/`（PGlite 上で migration を適用して実行する。`pnpm test`）。
 

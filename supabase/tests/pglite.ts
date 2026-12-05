@@ -3,6 +3,7 @@
  * Supabase 固有の auth スキーマ・ロール・デフォルト権限は最小限のスタブで再現する。
  */
 import { PGlite, type Transaction } from '@electric-sql/pglite';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +15,13 @@ const SUPABASE_STUB = `
   create role authenticated nologin;
   create schema auth;
   grant usage on schema auth to anon, authenticated;
-  create table auth.users (id uuid primary key, raw_user_meta_data jsonb);
+  create table auth.users (
+    id uuid primary key, email varchar(255), encrypted_password varchar(255), raw_user_meta_data jsonb,
+    last_sign_in_at timestamptz, banned_until timestamptz, updated_at timestamptz
+  );
+  -- Supabase は pgcrypto を extensions スキーマに入れている
+  create schema extensions;
+  create extension pgcrypto schema extensions;
   create function auth.uid() returns uuid language sql stable as $$
     select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
   $$;
@@ -26,7 +33,7 @@ const SUPABASE_STUB = `
 `;
 
 export async function createTestDb() {
-  const db = new PGlite();
+  const db = new PGlite({ extensions: { pgcrypto } });
   await db.exec(SUPABASE_STUB);
   for (const file of readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));

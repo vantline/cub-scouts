@@ -39,39 +39,43 @@
 1. Supabaseダッシュボード > Authentication > Users > **Add user > Create new user**
    - Email と 仮パスワード（10文字以上）を入力する
    - **Auto Confirm User にチェックを入れる**
-2. 作成したユーザーの user_metadata に `{"must_change_password": true}` を設定する（SQL Editorで以下を実行）
-   ```sql
-   update auth.users
-   set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || '{"must_change_password": true}'
-   where email = 'xxx@example.com';
-   ```
-3. アプリのリーダー管理画面、またはSQLで `members` に登録する
-4. **仮パスワードはメール以外の経路（LINE、口頭など）で伝える**
+2. アプリの **リーダー**画面（ホーム > 名簿・管理 > リーダー。admin・オンラインのときだけ）で、メールアドレス・表示名・権限を入れて「追加」
+   - 隊への登録（`members`）と、初回ログインでのパスワード変更（`must_change_password`）の設定を同時に行う（`admin_add_member`）
+3. **仮パスワードはメール以外の経路（LINE、口頭など）で伝える**
 
 ### パスワードを忘れた場合
 
-1. **SQL Editor** で、仮パスワードの設定と `must_change_password` の再設定を同時に行う（メールアドレスと仮パスワードを書き換えて実行）
-   ```sql
-   update auth.users
-   set encrypted_password = extensions.crypt('新しい仮パスワード', extensions.gen_salt('bf')),
-       raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || '{"must_change_password": true}',
-       updated_at = now()
-   where email = 'xxx@example.com';
-   ```
+1. アプリの **リーダー**画面で、その人の「仮パスワード」から設定する（12文字の候補が出る。`admin_set_temp_password`）
+   - 次にログインしたとき、パスワードの変更を求められる
+   - 自分のパスワードは設定できない。admin 自身が忘れたときは、ほかの admin に頼むか、SQL Editor で次を実行する
+     ```sql
+     update auth.users
+     set encrypted_password = extensions.crypt('新しい仮パスワード', extensions.gen_salt('bf')),
+         raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || '{"must_change_password": true}',
+         updated_at = now()
+     where email = 'xxx@example.com';
+     ```
 2. 新しい仮パスワードをメール以外の経路で伝える
 
-（パスワード再設定メールは使わない。無料プランでは独自の SMTP なしでメールを送れる相手が限られるため）
+（パスワード再設定メールは使わない。メールを送るには Resend などのカスタム SMTP と、送信元の独自ドメインが必要なため。下記「将来の拡張」）
 
 ### リーダーが退任した場合
 
-1. `members.active = false` にする（ここでRLSによりデータにアクセスできなくなる）
-2. ログインもできないように、SQL Editor でユーザーを停止する
-   ```sql
-   update auth.users set banned_until = 'infinity' where email = 'xxx@example.com';
-   ```
+1. アプリの **リーダー**画面で「停止」する（`admin_set_member_active`）
+   - `members.active = false`（RLS でデータにアクセスできなくなる）と、ログインの停止（`auth.users.banned_until = 'infinity'`）を同時に行う
+   - 「再開」で両方とも元に戻る
    - **ユーザーは削除しない。** 削除すると `members` の行が連動して物理削除され、デンリーダー（`dens.leader_member_id`）として参照されていると削除自体が失敗する。また誰が記録したか（`updated_by`）がたどれなくなる
-3. 本人の端末に残っているローカルDBは、次に同期したときに認証エラーになる。退任時に本人にログアウトしてもらうよう依頼する
+2. 本人の端末に残っているローカルDBは、次に同期したときに認証エラーになる。退任時に本人にログアウトしてもらうよう依頼する
+
+### 管理者について
+
+- 有効な管理者は最低1人残る（最後の管理者の降格・停止は、アプリでも SQL でも `trg_keep_one_admin` が止める）
+- 自分の権限の変更・停止・仮パスワードの設定はできない（ほかの admin に頼む）
 
 ## 将来の拡張
 
-- パスワードリセットをセルフサービスにしたくなったら、Resendなどのカスタム SMTP を設定し、`resetPasswordForEmail` を使う
+- パスワードリセットのセルフサービス化（2026-12 検討・**保留**）：Resend のアカウントはあるが、送信元に使う独自ドメインの認証が必要なため保留にした（`workers.dev` は送信元にできず、Resend のテスト用アドレスはアカウント本人にしか届かない）。進めるときの方針：
+  - Supabase Auth の SMTP を Resend にし、メールの文面を日本語に、リダイレクト URL を許可リストに入れる
+  - ログイン画面の「パスワードを忘れた」→ `resetPasswordForEmail`。登録の有無に関係なく同じメッセージを出す
+  - iPhone のホーム画面アプリはメールのリンク（Safari）とログイン状態が別なので、メールのリンクは `token_hash` 方式にし、ボタンを押したときに `verifyOtp` する（メールのセキュリティチェックがリンクを先に開いても無効にならない）。設定後は「ホーム画面のアプリから新しいパスワードでログインしてください」と案内する
+  - 同じ仕組みで、リーダーの追加を招待メールにもできる（Edge Function で `inviteUserByEmail`）

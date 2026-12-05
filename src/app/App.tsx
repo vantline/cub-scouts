@@ -12,6 +12,7 @@ import { ReportsPage } from '../features/reports/ReportsPage';
 import { ScoutListPage } from '../features/scouts/ScoutListPage';
 import { ScoutFormPage } from '../features/scouts/ScoutFormPage';
 import { DenAssignmentPage } from '../features/dens/DenAssignmentPage';
+import { MemberAdminPage } from '../features/members/MemberAdminPage';
 import { RequireAuth } from './Layout';
 
 export function App() {
@@ -34,6 +35,7 @@ export function App() {
             <Route path="/admin/scouts/new" element={<ScoutFormPage />} />
             <Route path="/admin/scouts/:id" element={<ScoutFormPage />} />
             <Route path="/admin/dens" element={<DenAssignmentPage />} />
+            <Route path="/admin/members" element={<MemberAdminPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

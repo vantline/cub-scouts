@@ -123,6 +123,7 @@ function ActivityList({ troopId, troopName, isAdmin }: { troopId: string; troopN
         <div className="grid grid-cols-2 gap-3">
           <AdminTile to="/admin/scouts" label="スカウト" sub={isAdmin ? '登録・状態・生年月日' : '一覧（閲覧）'} />
           {isAdmin && <AdminTile to="/admin/dens" label="組と役割" sub={`${fiscalYear}年度の組長・次長`} />}
+          {isAdmin && <AdminTile to="/admin/members" label="リーダー" sub="追加・権限・停止・仮パスワード" />}
         </div>
       </section>
     </div>
