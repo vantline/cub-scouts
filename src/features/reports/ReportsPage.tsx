@@ -3,11 +3,12 @@ import { useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import { countPending, getLastSyncedAt } from '../../sync/queries';
-import { fiscalYearOf, fiscalYearRange, formatDateJa, todayLocal } from '../../lib/dates';
+import { fiscalYearOf, fiscalYearRange, formatDateJa } from '../../lib/dates';
 import { Button, Field, Input, Notice, Segmented, Select } from '../../app/ui';
 import { activityKindLabel } from '../activities/labels';
 import { ATTENDANCE_LABELS, type AttendanceStatus } from '../attendance/roster';
 import { displayNo, itemLabel, pathOf, type TreeNode } from '../curriculum/tree';
+import { useFiscalYear } from '../fiscalYear/useFiscalYear';
 import { useMyMember } from '../members/useMyMember';
 import { ATTENDANCE_MARKS, buildAttendanceReport, formatRate, type AttendanceReport } from './attendanceReport';
 import { buildCurriculumReport, type CurriculumColumn, type CurriculumReport, type CurriculumSection } from './curriculumReport';
@@ -29,9 +30,10 @@ export function ReportsPage() {
   const data = useReportData(troopId);
   const [params, setParams] = useSearchParams();
 
-  const currentYear = fiscalYearOf(todayLocal(), startMonth);
+  const { fiscalYear: selectedYear, currentYear, setFiscalYear } = useFiscalYear();
   const view: View = (VIEWS.find(([v]) => v === params.get('view'))?.[0] as View) ?? 'attendance';
-  const fiscalYear = Number(params.get('fy')) || currentYear;
+  // URL の fy があればそれを、なければトップ画面で選んだ年度を使う
+  const fiscalYear = Number(params.get('fy')) || selectedYear;
   const filter: ReportFilter = {
     fiscalYear,
     from: params.get('from') || null,
@@ -49,11 +51,11 @@ export function ReportsPage() {
 
   const [yearStart, yearEnd] = fiscalYearRange(fiscalYear, startMonth);
   const years = useMemo(() => {
-    const s = new Set([currentYear]);
+    const s = new Set([currentYear, fiscalYear]);
     for (const e of data?.enrollments ?? []) if (e.deleted_at === null) s.add(e.fiscal_year);
     for (const a of data?.activities ?? []) if (a.deleted_at === null) s.add(fiscalYearOf(a.held_on, startMonth));
     return [...s].sort((a, b) => b - a);
-  }, [data, currentYear, startMonth]);
+  }, [data, currentYear, fiscalYear, startMonth]);
   const dens = useMemo(
     () =>
       (data?.dens ?? [])
@@ -95,7 +97,11 @@ export function ReportsPage() {
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:max-w-4xl">
         <Field label="年度">
-          <Select value={fiscalYear} onChange={(e) => update({ fy: e.target.value, den: null, from: null, to: null })}>
+          <Select value={fiscalYear} onChange={(e) => {
+              // 照会で年度を変えたら、トップ画面の選択も合わせる
+              setFiscalYear(Number(e.target.value));
+              update({ fy: null, den: null, from: null, to: null });
+            }}>
             {years.map((y) => (
               <option key={y} value={y}>
                 {y}年度

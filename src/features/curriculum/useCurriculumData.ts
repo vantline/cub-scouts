@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type CurriculumItem } from '../../db/db';
-import { fiscalYearOf, todayLocal } from '../../lib/dates';
 import { buildScoutGroups } from '../attendance/roster';
+import { useFiscalYear } from '../fiscalYear/useFiscalYear';
 import { useMyMember } from '../members/useMyMember';
 
 /** 履修マスタ（全件。論理削除・有効期間の絞り込みは buildForest で行う） */
@@ -10,12 +10,11 @@ export function useCurriculumItems(): CurriculumItem[] | undefined {
   return useLiveQuery(() => db.curriculum_items.toArray(), []);
 }
 
-/** 今年度の組ごとのスカウト（在籍中） */
+/** 選択中の年度（トップ画面で選ぶ。既定は今年度）の組ごとのスカウト（在籍中） */
 export function useCurrentScoutGroups() {
   const me = useMyMember();
   const troopId = me.state === 'ok' ? me.member.troop_id : null;
-  const startMonth = me.state === 'ok' ? (me.troop?.fiscal_year_start_month ?? 4) : 4;
-  const fiscalYear = fiscalYearOf(todayLocal(), startMonth);
+  const { fiscalYear } = useFiscalYear();
   const data = useLiveQuery(async () => {
     if (!troopId) return null;
     const [scouts, enrollments, dens] = await Promise.all([

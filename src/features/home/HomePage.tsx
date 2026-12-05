@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Activity } from '../../db/db';
-import { formatDateJa, todayLocal } from '../../lib/dates';
+import { fiscalYearOf, fiscalYearRange, formatDateJa, todayLocal } from '../../lib/dates';
 import { useSyncStatus } from '../../sync';
-import { Card, Notice } from '../../app/ui';
+import { Button, Card, Notice, Select } from '../../app/ui';
+import { useFiscalYear } from '../fiscalYear/useFiscalYear';
 import { activityKindLabel } from '../activities/labels';
 import { useMyMember } from '../members/useMyMember';
 
@@ -43,17 +44,24 @@ export function HomePage() {
 
 function ActivityList({ troopId, troopName }: { troopId: string; troopName: string }) {
   const today = todayLocal();
+  const { fiscalYear, currentYear, isCurrent, startMonth, setFiscalYear } = useFiscalYear();
   const data = useLiveQuery(async () => {
-    const activities = (await db.activities.where('troop_id').equals(troopId).toArray()).filter((a) => a.deleted_at === null);
-    return { activities };
+    const [activities, dens] = await Promise.all([
+      db.activities.where('troop_id').equals(troopId).toArray(),
+      db.dens.where('troop_id').equals(troopId).toArray(),
+    ]);
+    return { activities: activities.filter((a) => a.deleted_at === null), dens: dens.filter((d) => d.deleted_at === null) };
   }, [troopId]);
 
   if (!data) return null;
-  const upcoming = data.activities.filter((a) => a.held_on >= today).sort((a, b) => a.held_on.localeCompare(b.held_on));
-  const past = data.activities
-    .filter((a) => a.held_on < today)
-    .sort((a, b) => b.held_on.localeCompare(a.held_on))
-    .slice(0, PAST_LIMIT);
+  // 選べる年度：今年度・来年度と、活動や組が登録されている年度
+  const years = new Set([currentYear, currentYear + 1, fiscalYear]);
+  for (const a of data.activities) years.add(fiscalYearOf(a.held_on, startMonth));
+  for (const d of data.dens) years.add(d.fiscal_year);
+  const [yearStart, yearEnd] = fiscalYearRange(fiscalYear, startMonth);
+  const inYear = data.activities.filter((a) => a.held_on >= yearStart && a.held_on <= yearEnd);
+  const upcoming = inYear.filter((a) => a.held_on >= today).sort((a, b) => a.held_on.localeCompare(b.held_on));
+  const past = inYear.filter((a) => a.held_on < today).sort((a, b) => b.held_on.localeCompare(a.held_on));
 
   return (
     <div className="space-y-4">
@@ -64,6 +72,32 @@ function ActivityList({ troopId, troopName }: { troopId: string; troopName: stri
           ＋ 活動を登録
         </Link>
       </div>
+      <div className="flex items-center gap-2">
+        <label htmlFor="fiscal-year" className="shrink-0 text-sm font-medium text-gray-700">
+          年度
+        </label>
+        <div className="w-36">
+          <Select id="fiscal-year" value={fiscalYear} onChange={(e) => setFiscalYear(Number(e.target.value))}>
+            {[...years]
+              .sort((a, b) => b - a)
+              .map((y) => (
+                <option key={y} value={y}>
+                  {y}年度{y === currentYear ? '（今年度）' : ''}
+                </option>
+              ))}
+          </Select>
+        </div>
+        {!isCurrent && (
+          <Button variant="secondary" className="shrink-0 text-sm" onClick={() => setFiscalYear(currentYear)}>
+            今年度に戻す
+          </Button>
+        )}
+      </div>
+      {!isCurrent && (
+        <Notice tone="warn">
+          {fiscalYear}年度を表示しています。ブック履修と照会も{fiscalYear}年度の組・年次で表示します。
+        </Notice>
+      )}
       <div className="grid gap-2 sm:grid-cols-2">
         {[
           ['/curriculum', 'ブック履修（カブブック・チャレンジ章）'],
@@ -81,8 +115,15 @@ function ActivityList({ troopId, troopName }: { troopId: string; troopName: stri
           </Link>
         ))}
       </div>
-      <Section title="今日・これから" activities={upcoming} today={today} empty="予定されている活動はありません" />
-      <Section title="最近の活動" activities={past} today={today} empty="まだ活動がありません" />
+      {upcoming.length > 0 || isCurrent ? (
+        <Section title="今日・これから" activities={upcoming} today={today} empty="予定されている活動はありません" />
+      ) : null}
+      <Section
+        title={isCurrent ? '最近の活動' : `${fiscalYear}年度の活動`}
+        activities={isCurrent ? past.slice(0, PAST_LIMIT) : past}
+        today={today}
+        empty={upcoming.length > 0 ? 'まだ実施した活動はありません' : 'この年度の活動はありません'}
+      />
     </div>
   );
 }

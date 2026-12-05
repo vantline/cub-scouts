@@ -69,7 +69,7 @@ export function PasswordPage() {
             {busy ? '変更中…' : '変更する'}
           </Button>
           {!forced && (
-            <Button variant="secondary" className="w-full" onClick={() => navigate(-1)}>
+            <Button variant="secondary" className="w-full" onClick={() => navigate('/sync')}>
               戻る
             </Button>
           )}

@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthProvider';
 import { startSync, useSyncStatus } from '../sync';
+import { useFiscalYear } from '../features/fiscalYear/useFiscalYear';
+import { backLinkFor } from './backLink';
 
 /** ログイン済みの画面の共通レイアウト。未ログインならログイン画面へ、初回はパスワード変更へ */
 export function RequireAuth() {
@@ -12,30 +14,56 @@ export function RequireAuth() {
   }
   if (auth.status === 'signed-out') return <Navigate to="/login" replace />;
   if (auth.mustChangePassword && location.pathname !== '/password') return <Navigate to="/password" replace />;
-  return <SignedInLayout />;
+  return <SignedInLayout forcedPassword={auth.mustChangePassword} />;
 }
 
-function SignedInLayout() {
+function SignedInLayout({ forcedPassword }: { forcedPassword: boolean }) {
   // ログイン中だけ同期する（起動時・online・フォーカス復帰・3分ごと・書き込み後）
   useEffect(() => startSync(), []);
   // 照会（マトリクス表示）は PC の広い画面を使い切る
-  const wide = useLocation().pathname.startsWith('/reports');
+  const { pathname } = useLocation();
+  const wide = pathname.startsWith('/reports');
+  // 初回のパスワード変更中は、変更が終わるまで他の画面へ行かせない
+  const back = forcedPassword ? null : backLinkFor(pathname);
   const width = wide ? 'max-w-none' : 'max-w-3xl';
 
   return (
     <div className="min-h-dvh bg-gray-50 pb-[env(safe-area-inset-bottom)]">
       <header className="sticky top-0 z-10 border-b border-gray-200 bg-white/95 backdrop-blur">
         <div className={`mx-auto flex ${width} items-center justify-between gap-2 px-4 py-2`}>
-          <Link to="/" className="text-lg font-bold text-blue-900">
-            カブ隊 管理
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link to="/" className="text-lg font-bold text-blue-900">
+              カブ隊 管理
+            </Link>
+            <YearBadge />
+          </div>
           <SyncBadge />
         </div>
       </header>
       <main className={`mx-auto ${width} p-4`}>
+        {back && (
+          <Link
+            to={back.to}
+            className="-ml-2 -mt-2 mb-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 font-medium text-blue-800 active:bg-blue-50"
+          >
+            <span aria-hidden>‹</span>
+            {back.label}に戻る
+          </Link>
+        )}
         <Outlet />
       </main>
     </div>
+  );
+}
+
+/** 今年度以外を選んでいるときだけ、どの年度で表示しているかを出す（年度はトップ画面で選ぶ） */
+function YearBadge() {
+  const { fiscalYear, isCurrent } = useFiscalYear();
+  if (isCurrent) return null;
+  return (
+    <Link to="/" className="rounded-full bg-amber-100 px-2 py-0.5 text-sm font-medium text-amber-900">
+      {fiscalYear}年度
+    </Link>
   );
 }
 

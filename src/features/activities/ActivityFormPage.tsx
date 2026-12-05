@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { backLinkFor } from '../../app/backLink';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { z } from 'zod';
 import { db, type Activity } from '../../db/db';
@@ -39,6 +40,7 @@ export function ActivityFormPage() {
 
 function ActivityForm({ existing, troopId }: { existing: Activity | null; troopId: string }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [values, setValues] = useState<FormValues>(() => ({
     held_on: existing?.held_on ?? todayLocal(),
     kind: existing && ACTIVITY_KINDS.includes(existing.kind) ? existing.kind : 'troop_meeting',
@@ -116,7 +118,7 @@ function ActivityForm({ existing, troopId }: { existing: Activity | null; troopI
             <Textarea value={values.note} onChange={(e) => set('note', e.target.value)} />
           </Field>
           <div className="flex gap-2">
-            <Button variant="secondary" className="flex-1" onClick={() => navigate(-1)}>
+            <Button variant="secondary" className="flex-1" onClick={() => navigate(backLinkFor(location.pathname)?.to ?? '/')}>
               キャンセル
             </Button>
             <Button type="submit" className="flex-1">

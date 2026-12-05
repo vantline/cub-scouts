@@ -3,10 +3,10 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Award, type Completion, type Scout } from '../../db/db';
 import { saveRow, softDelete } from '../../db/write';
-import { fiscalYearOf, formatDateJa, todayLocal } from '../../lib/dates';
+import { formatDateJa, todayLocal } from '../../lib/dates';
+import { useFiscalYear } from '../fiscalYear/useFiscalYear';
 import { awardId } from '../../lib/uuid';
 import { Button, Field, Input, Notice, Segmented, Textarea } from '../../app/ui';
-import { useMyMember } from '../members/useMyMember';
 import { toggleCompletion } from './completionActions';
 import {
   BOOK_TYPE_LABELS,
@@ -40,9 +40,7 @@ export function ScoutCurriculumPage() {
   const { scoutId = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const book: BookType = params.get('book') === 'challenge' ? 'challenge' : 'cubbook';
-  const me = useMyMember();
-  const startMonth = me.state === 'ok' ? (me.troop?.fiscal_year_start_month ?? 4) : 4;
-  const fiscalYear = fiscalYearOf(todayLocal(), startMonth);
+  const { fiscalYear } = useFiscalYear();
   const scout = useLiveQuery(async () => (await db.scouts.get(scoutId)) ?? null, [scoutId]);
   const enrollment = useLiveQuery(
     async () =>
@@ -68,7 +66,7 @@ export function ScoutCurriculumPage() {
   }
   if (!scout || scout.deleted_at) return <Notice tone="warn">このスカウトは見つかりません。</Notice>;
 
-  // 年次は今年度の所属から。未設定なら画面で選ぶ（URL の rank）
+  // 年次は選択中の年度の所属から。未設定なら画面で選ぶ（URL の rank）
   const enrolledRank = enrollment?.rank ?? null;
   const pickedRank = RANKS.find((r) => r === params.get('rank')) ?? 'usagi';
   const rank: Rank = enrolledRank ?? pickedRank;
