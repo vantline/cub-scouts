@@ -196,3 +196,33 @@ describe('2026-12 の仕様見直し（制約）', () => {
     await expect(ins('challenge', '1-1-1-1', '1-1-1', 4)).rejects.toThrow(/curriculum_items_level_check/);
   });
 });
+
+describe('2026-12 管理画面（スカウトの状態・組の役割）', () => {
+  const scoutRow = (status: string, at: string) => ({
+    id: SCOUT, troop_id: TROOP, name: '山田太郎', name_kana: 'やまだたろう', status, left_on: '2026-12-01',
+    client_updated_at: at,
+  });
+
+  it('スカウトの状態は 在籍・休隊・退団 だけ受け付ける（上進はない）', async () => {
+    await asUser(db, admin, (tx) => upsert(tx, 'scouts', scoutRow('suspended', '2026-12-02T00:00:00Z')));
+    const res = await db.query<{ status: string }>(`select status from scouts where id = $1`, [SCOUT]);
+    expect(res.rows[0].status).toBe('suspended');
+    await expect(
+      asUser(db, admin, (tx) => upsert(tx, 'scouts', scoutRow('advanced', '2026-12-03T00:00:00Z'))),
+    ).rejects.toThrow(/scouts_status_check/);
+  });
+
+  it('役割は 組長（leader）・次長（sub_leader）・なし だけ。年度所属の書込は admin だけ', async () => {
+    const enrollment = (role: string | null, at: string) => ({
+      id: '50000000-0000-4000-8000-000000000001', troop_id: TROOP, fiscal_year: 2026, scout_id: SCOUT,
+      role_term1: role, role_term2: null, role_term3: 'sub_leader', client_updated_at: at,
+    });
+    await asUser(db, admin, (tx) => upsert(tx, 'enrollments', enrollment('leader', '2026-12-02T00:00:00Z')));
+    await expect(
+      asUser(db, admin, (tx) => upsert(tx, 'enrollments', enrollment('den_coach', '2026-12-03T00:00:00Z'))),
+    ).rejects.toThrow(/enrollments_role_term1_check/);
+    await expect(
+      asUser(db, leader, (tx) => upsert(tx, 'enrollments', enrollment(null, '2026-12-04T00:00:00Z'))),
+    ).rejects.toThrow(/row-level security/);
+  });
+});

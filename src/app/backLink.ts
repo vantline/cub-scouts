@@ -15,7 +15,8 @@ export function backLinkFor(pathname: string): BackLink | null {
   if (edit) return { to: `/activities/${edit[1]}/attendance`, label: '出欠' };
   if (/^\/curriculum\/scouts\/[^/]+$/.test(path)) return { to: '/curriculum', label: 'ブックの記録' };
   if (path === '/password') return { to: '/sync', label: '同期' };
+  if (/^\/admin\/scouts\/[^/]+$/.test(path)) return { to: '/admin/scouts', label: 'スカウト一覧' };
 
-  // /sync /reports /curriculum /activities/new /activities/:id/attendance など
+  // /sync /reports /curriculum /activities/new /activities/:id/attendance /admin/scouts /admin/dens など
   return HOME;
 }

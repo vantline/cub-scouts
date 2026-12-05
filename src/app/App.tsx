@@ -9,6 +9,9 @@ import { SyncPage } from '../features/sync/SyncPage';
 import { CurriculumHomePage } from '../features/curriculum/CurriculumHomePage';
 import { ScoutCurriculumPage } from '../features/curriculum/ScoutCurriculumPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
+import { ScoutListPage } from '../features/scouts/ScoutListPage';
+import { ScoutFormPage } from '../features/scouts/ScoutFormPage';
+import { DenAssignmentPage } from '../features/dens/DenAssignmentPage';
 import { RequireAuth } from './Layout';
 
 export function App() {
@@ -27,6 +30,10 @@ export function App() {
             <Route path="/curriculum" element={<CurriculumHomePage />} />
             <Route path="/curriculum/scouts/:scoutId" element={<ScoutCurriculumPage />} />
             <Route path="/reports" element={<ReportsPage />} />
+            <Route path="/admin/scouts" element={<ScoutListPage />} />
+            <Route path="/admin/scouts/new" element={<ScoutFormPage />} />
+            <Route path="/admin/scouts/:id" element={<ScoutFormPage />} />
+            <Route path="/admin/dens" element={<DenAssignmentPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

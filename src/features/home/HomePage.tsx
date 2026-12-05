@@ -39,10 +39,10 @@ export function HomePage() {
       </div>
     );
   }
-  return <ActivityList troopId={me.member.troop_id} troopName={me.troop?.name ?? ''} />;
+  return <ActivityList troopId={me.member.troop_id} troopName={me.troop?.name ?? ''} isAdmin={me.isAdmin} />;
 }
 
-function ActivityList({ troopId, troopName }: { troopId: string; troopName: string }) {
+function ActivityList({ troopId, troopName, isAdmin }: { troopId: string; troopName: string; isAdmin: boolean }) {
   const today = todayLocal();
   const { fiscalYear, currentYear, isCurrent, startMonth, setFiscalYear } = useFiscalYear();
   const data = useLiveQuery(async () => {
@@ -119,6 +119,14 @@ function ActivityList({ troopId, troopName }: { troopId: string; troopName: stri
         empty={isCurrent ? '予定されている活動はありません' : 'この年度の活動はありません'}
       />
       {isCurrent && <Section title="これまでの活動" activities={past.slice(0, PAST_LIMIT)} today={today} empty="まだ活動がありません" />}
+
+      <section className="space-y-2">
+        <h2 className="text-sm font-bold text-gray-500">名簿・管理</h2>
+        <div className="grid grid-cols-2 gap-3">
+          <AdminTile to="/admin/scouts" label="スカウト" sub={isAdmin ? '登録・状態・生年月日' : '一覧（閲覧）'} />
+          {isAdmin && <AdminTile to="/admin/dens" label="組と役割" sub={`${fiscalYear}年度の組長・次長`} />}
+        </div>
+      </section>
     </div>
   );
 }
@@ -134,6 +142,21 @@ function MenuTile({ to, icon, label, sub }: { to: string; icon: ReactNode; label
       <span>
         <span className="block font-bold">{label}</span>
         <span className="block text-xs text-brand-100">{sub}</span>
+      </span>
+    </Link>
+  );
+}
+
+/** 管理の入口（ふだんの機能と区別するため、白地の控えめなタイルにする） */
+function AdminTile({ to, label, sub }: { to: string; label: string; sub: string }) {
+  return (
+    <Link to={to} className="flex min-h-16 items-center gap-2 rounded-2xl border border-gray-200 bg-white p-3 active:bg-gray-50">
+      <span className="min-w-0 flex-1">
+        <span className="block font-bold text-brand-900">{label}</span>
+        <span className="block truncate text-xs text-gray-500">{sub}</span>
+      </span>
+      <span aria-hidden className="text-gray-400">
+        ›
       </span>
     </Link>
   );

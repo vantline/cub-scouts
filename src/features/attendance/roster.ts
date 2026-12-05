@@ -3,6 +3,8 @@
  * 画面表示と、出欠照会・Excel出力で共有する（CLAUDE.md 方針7）。
  */
 import type { Activity, Attendance, Den, Enrollment, Scout } from '../../db/db';
+import type { Rank } from '../curriculum/tree';
+import { countMissingBirthDate, isCurrentlyOnRoster, isOnRoster, scoutRank } from '../scouts/eligibility';
 
 export type AttendanceStatus = Attendance['status'];
 
@@ -41,12 +43,13 @@ export type Roster = {
   groups: RosterGroup[];
   rows: RosterRow[];
   counts: AttendanceCounts;
-  /** その年度の所属（enrollments）が1件もなく、在籍中の全員を表示している */
-  usedFallback: boolean;
+  /** 在籍中なのに生年月日が未入力で、名簿に出せない人数 */
+  missingBirthDate: number;
 };
 
 export type RosterInput = {
-  activity: Pick<Activity, 'id'>;
+  activity: Pick<Activity, 'id' | 'held_on'>;
+  /** 活動日の年度（学年の計算に使う） */
   fiscalYear: number;
   scouts: Scout[];
   enrollments: Enrollment[];
@@ -58,38 +61,46 @@ const alive = <T extends { deleted_at: string | null }>(r: T) => r.deleted_at ==
 const byKana = (a: RosterRow, b: RosterRow) =>
   a.scout.name_kana.localeCompare(b.scout.name_kana, 'ja') || a.scout.id.localeCompare(b.scout.id);
 
+const byDenOrder = (a: { den: Den | null }, b: { den: Den | null }) => {
+  if (!a.den) return 1;
+  if (!b.den) return -1;
+  return a.den.sort_order - b.den.sort_order || a.den.name.localeCompare(b.den.name, 'ja');
+};
+
+/** その年度の、スカウトごとの組（年度所属の den_id。論理削除された組は未設定扱い） */
+function densByScout(fiscalYear: number, enrollments: Enrollment[], dens: Den[]): Map<string, Den | null> {
+  const densById = new Map(dens.filter((d) => alive(d) && d.fiscal_year === fiscalYear).map((d) => [d.id, d]));
+  return new Map(
+    enrollments
+      .filter((e) => alive(e) && e.fiscal_year === fiscalYear)
+      .map((e) => [e.scout_id, (e.den_id && densById.get(e.den_id)) || null]),
+  );
+}
+
 /**
- * 活動の名簿を作る。
- * - その年度の所属があれば、所属しているスカウト全員（活動の「対象」は廃止したので組では絞り込まない）
- *   ※ 過去の活動で後から退団したスカウトも表示するため、status では絞り込まない
- * - その年度の所属が1件もなければ、在籍中（status = active）の全員
- * - どちらの場合も、この活動に出欠が記録済みのスカウトは必ず含める（組の変更などで消えないように）
+ * 活動の名簿を作る（docs/screens.md「名簿に入るスカウト」）。
+ * - 活動日に名簿に入る人（その年度に小3〜小5、活動日に在籍。活動日より後に休隊・退団した人も出す）
+ * - この活動に出欠が記録済みのスカウトは必ず含める（年齢や状態が変わっても記録が消えないように）
  */
 export function buildRoster(input: RosterInput): Roster {
-  const scoutsById = new Map(input.scouts.filter(alive).map((s) => [s.id, s]));
-  const densById = new Map(input.dens.filter(alive).map((d) => [d.id, d]));
-  const yearEnrollments = input.enrollments.filter((e) => alive(e) && e.fiscal_year === input.fiscalYear);
-  const enrollmentByScout = new Map(yearEnrollments.map((e) => [e.scout_id, e]));
+  const scouts = input.scouts.filter(alive);
+  const scoutsById = new Map(scouts.map((s) => [s.id, s]));
+  const denByScout = densByScout(input.fiscalYear, input.enrollments, input.dens);
   const attendanceByScout = new Map(
     input.attendances.filter((a) => alive(a) && a.activity_id === input.activity.id).map((a) => [a.scout_id, a]),
   );
 
-  const usedFallback = yearEnrollments.length === 0;
+  const heldOn = input.activity.held_on;
   const ids = new Set<string>();
-  if (usedFallback) {
-    for (const s of scoutsById.values()) if (s.status === 'active') ids.add(s.id);
-  } else {
-    for (const e of yearEnrollments) ids.add(e.scout_id);
-  }
+  for (const s of scouts) if (isOnRoster(s, input.fiscalYear, heldOn, heldOn)) ids.add(s.id);
   for (const scoutId of attendanceByScout.keys()) ids.add(scoutId);
 
   const rows: RosterRow[] = [];
   for (const id of ids) {
     const scout = scoutsById.get(id);
     if (!scout) continue;
-    const denId = enrollmentByScout.get(id)?.den_id ?? null;
     const attendance = attendanceByScout.get(id) ?? null;
-    rows.push({ scout, den: (denId && densById.get(denId)) || null, attendance, status: normalizeStatus(attendance?.status) });
+    rows.push({ scout, den: denByScout.get(id) ?? null, attendance, status: normalizeStatus(attendance?.status) });
   }
   rows.sort(byKana);
 
@@ -100,13 +111,9 @@ export function buildRoster(input: RosterInput): Roster {
     if (!g) groupMap.set(key, (g = { den: row.den, rows: [] }));
     g.rows.push(row);
   }
-  const groups = [...groupMap.values()].sort((a, b) => {
-    if (!a.den) return 1;
-    if (!b.den) return -1;
-    return a.den.sort_order - b.den.sort_order || a.den.name.localeCompare(b.den.name, 'ja');
-  });
+  const groups = [...groupMap.values()].sort(byDenOrder);
 
-  return { groups, rows, counts: countStatuses(rows), usedFallback };
+  return { groups, rows, counts: countStatuses(rows), missingBirthDate: countMissingBirthDate(scouts) };
 }
 
 export function countStatuses(rows: Pick<RosterRow, 'status'>[]): AttendanceCounts {
@@ -118,44 +125,38 @@ export function countStatuses(rows: Pick<RosterRow, 'status'>[]): AttendanceCoun
 export type ScoutGroup = { den: Den | null; scouts: Scout[] };
 
 /**
- * 年度の組ごとのスカウト一覧（履修登録などで使う）。
- * - その年度の所属があれば、所属している在籍中のスカウトを組ごとに
- * - 所属が1件もなければ、在籍中の全員を「組未設定」として
- * 組は sort_order 順、組の中はふりがな順。組未設定は最後。rankByScout はその年度の年次（課程）。
- * includeLeft = true なら、所属があるスカウトは退団・上進済みでも含める（過去の年度の照会用）。
+ * 年度の組ごとのスカウト一覧（ブックの記録・照会・Excel で使う）。
+ * - period を渡さなければ今の名簿（在籍中で、その年度に小3〜小5）
+ * - period（年度の初日〜末日など）を渡せば、その期間に名簿に入る人（途中で休隊・退団した人も含む。照会用）
+ * 組は sort_order 順、組の中はふりがな順。組未設定は最後。rankByScout はその年度の年次（生年月日から計算）。
  */
 export function buildScoutGroups(input: {
   fiscalYear: number;
   scouts: Scout[];
   enrollments: Enrollment[];
   dens: Den[];
-  includeLeft?: boolean;
-}): { groups: ScoutGroup[]; usedFallback: boolean; rankByScout: Map<string, Enrollment['rank']> } {
-  const densById = new Map(input.dens.filter(alive).map((d) => [d.id, d]));
-  const yearEnrollments = input.enrollments.filter((e) => alive(e) && e.fiscal_year === input.fiscalYear);
-  const usedFallback = yearEnrollments.length === 0;
-  const denByScout = new Map(yearEnrollments.map((e) => [e.scout_id, densById.get(e.den_id ?? '') ?? null]));
-  const candidates = input.scouts.filter(
-    (s) => alive(s) && (s.status === 'active' || (input.includeLeft && !usedFallback && denByScout.has(s.id))),
+  period?: [string, string];
+}): { groups: ScoutGroup[]; rankByScout: Map<string, Rank>; missingBirthDate: number } {
+  const denByScout = densByScout(input.fiscalYear, input.enrollments, input.dens);
+  const { period } = input;
+  const candidates = input.scouts.filter((s) =>
+    period ? isOnRoster(s, input.fiscalYear, period[0], period[1]) : isCurrentlyOnRoster(s, input.fiscalYear),
   );
 
   const groupMap = new Map<string, ScoutGroup>();
+  const rankByScout = new Map<string, Rank>();
   for (const scout of candidates) {
-    if (!usedFallback && !denByScout.has(scout.id)) continue;
     const den = denByScout.get(scout.id) ?? null;
     const key = den?.id ?? '';
     let g = groupMap.get(key);
     if (!g) groupMap.set(key, (g = { den, scouts: [] }));
     g.scouts.push(scout);
+    const rank = scoutRank(scout, input.fiscalYear);
+    if (rank) rankByScout.set(scout.id, rank);
   }
-  const groups = [...groupMap.values()].sort((a, b) => {
-    if (!a.den) return 1;
-    if (!b.den) return -1;
-    return a.den.sort_order - b.den.sort_order || a.den.name.localeCompare(b.den.name, 'ja');
-  });
+  const groups = [...groupMap.values()].sort(byDenOrder);
   for (const g of groups) {
     g.scouts.sort((a, b) => a.name_kana.localeCompare(b.name_kana, 'ja') || a.id.localeCompare(b.id));
   }
-  const rankByScout = new Map(yearEnrollments.map((e) => [e.scout_id, e.rank]));
-  return { groups, usedFallback, rankByScout };
+  return { groups, rankByScout, missingBirthDate: countMissingBirthDate(input.scouts) };
 }

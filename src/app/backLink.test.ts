@@ -12,6 +12,10 @@ describe('backLinkFor', () => {
     expect(backLinkFor('/activities/a1/attendance')).toEqual({ to: '/', label: 'ホーム' });
     expect(backLinkFor('/activities/a1/edit')).toEqual({ to: '/activities/a1/attendance', label: '出欠' });
     expect(backLinkFor('/password')).toEqual({ to: '/sync', label: '同期' });
+    expect(backLinkFor('/admin/scouts')).toEqual({ to: '/', label: 'ホーム' });
+    expect(backLinkFor('/admin/scouts/new')).toEqual({ to: '/admin/scouts', label: 'スカウト一覧' });
+    expect(backLinkFor('/admin/scouts/s1')).toEqual({ to: '/admin/scouts', label: 'スカウト一覧' });
+    expect(backLinkFor('/admin/dens')).toEqual({ to: '/', label: 'ホーム' });
   });
 
   it('末尾のスラッシュがあっても同じ', () => {

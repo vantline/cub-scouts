@@ -27,7 +27,8 @@ export type AttendanceReport = {
   rows: AttendanceReportRow[];
   /** 活動 id → 出席人数（出席・遅刻・早退。表示している行のうち） */
   attendedByActivity: Map<string, number>;
-  usedFallback: boolean;
+  /** 在籍中なのに生年月日が未入力で、表に出せない人数 */
+  missingBirthDate: number;
 };
 
 export type AttendanceReportInput = ReportFilter & {
@@ -43,7 +44,7 @@ export type AttendanceReportInput = ReportFilter & {
 
 /**
  * スカウト × 活動日 のマトリクス。
- * - 行：reportScouts（その年度の所属者。組で絞り込める）
+ * - 行：reportScouts（その年度に名簿に入る人。組で絞り込める）
  * - 列：年度内（さらに期間内）の活動を日付順。活動はすべて隊の全員が対象
  * - 出席率：遅刻・早退も出席に数える。公休はその活動を分母から除く。未入力は出席に数えない（分母には入る）
  */
@@ -60,7 +61,7 @@ export function buildAttendanceReport(input: AttendanceReportInput): AttendanceR
     if (at.deleted_at === null && activityIds.has(at.activity_id) && status) statusOf.set(`${at.activity_id}:${at.scout_id}`, status);
   }
 
-  const { rows: scouts, usedFallback } = reportScouts(input, input);
+  const { rows: scouts, missingBirthDate } = reportScouts(input, { ...input, yearRange: [input.yearStart, input.yearEnd] });
   const attendedByActivity = new Map(activities.map((a) => [a.id, 0]));
   const rows = scouts.map(({ scout, den }): AttendanceReportRow => {
     const cells = new Map<string, AttendanceStatus | null>();
@@ -80,7 +81,7 @@ export function buildAttendanceReport(input: AttendanceReportInput): AttendanceR
     const denominator = activities.length - counts.excused;
     return { scout, den, cells, counts, attended, unrecorded, denominator, rate: denominator === 0 ? null : attended / denominator };
   });
-  return { activities, rows, attendedByActivity, usedFallback };
+  return { activities, rows, attendedByActivity, missingBirthDate };
 }
 
 /** 割合の表示（'83%'、分母が0なら '―'） */

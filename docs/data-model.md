@@ -6,6 +6,7 @@ DDLの正本は `supabase/migrations/` にある。この文書はその概要�
 - `20261204000100_harden_privileges.sql` … 権限の補強（TRUNCATE等の剥奪、今後作るテーブルの DELETE を既定で剥奪、RLSヘルパーを anon から呼べなくする）
 - `20261205000000_grant_table_privileges.sql` … `authenticated` へのテーブル権限の付与（最近の Supabase は自動で付けないため。anon には付与しない、DELETE は付与しない）
 - `20261206000000_spec_revision.sql` … 仕様の見直し（活動の種別を4種に、出欠を5種に、履修マスタを 分類→課目→細目 に。既存の行も書き換える）
+- `20261207000000_scout_status_and_roles.sql` … 管理画面（スカウトの状態を 在籍／休隊／退団 に。上進は在籍に戻す。役割を 組長／次長 に限る）
 
 トリガー・RLS・権限のテストは `supabase/tests/`（PGlite 上で migration を適用して実行する。`pnpm test`）。
 
@@ -38,13 +39,15 @@ DDLの正本は `supabase/migrations/` にある。この文書はその概要�
 
 ## 各テーブルの主な項目
 
-**scouts**：name, name_kana, gender(male/female/other), birth_date, joined_on(登録日), registration_no(登録番号), school(小学校), status(active=在籍 / advanced=上進 / left=退団), left_on, note
+**scouts**：name, name_kana, gender(male/female/other), birth_date, joined_on(登録日), registration_no(登録番号), school(小学校), status(active=在籍 / suspended=休隊 / left=退団), left_on(休隊日・退団日), note
+  - birth_date はアプリで必須（学年・年次の計算に使う。DB は null を許す）。上進は記録しない（小6 になると自動で名簿から外れる）
 
 **scout_private**：guardian_name(保護者氏名), address(住所)
 
 **dens**：fiscal_year, name(例: 1組), leader_member_id(デンリーダー), sort_order
 
 **enrollments**：fiscal_year, scout_id, den_id, grade(学年 1〜6), rank(課程 usagi/shika/kuma), role_term1〜3(前期・中期・後期の役割)
+  - 組（den_id）と役割だけを使う。grade・rank は使わない（生年月日から計算する。`docs/screens.md`「名簿に入るスカウト」）。role_term1〜3 は leader=組長 / sub_leader=次長 / null に限る（中期 role_term2 はくまが3人以上の組だけ使う）。enrollments の行がない人は「組が未設定」
 
 **activities**：held_on(活動日), kind(troop_meeting=隊集会 / den_meeting=組集会 / group_event=団行事 / district_event=地区行事), title, place, note。target_den_id は使わない（「対象」は廃止。活動は全員が対象）
 
@@ -70,11 +73,11 @@ DDLの正本は `supabase/migrations/` にある。この文書はその概要�
 ## 未確定・要確認
 
 - [ ] 年度の開始月（`troops.fiscal_year_start_month`、デフォルトは4）
-- [ ] 学年と課程（うさぎ・しか・くま）の対応関係
-- [ ] 役割の選択肢（デンコーチ等）を固定値にするか自由入力にするか
+- [x] 学年と課程（うさぎ・しか・くま）の対応関係 → 生年月日から学年を計算し、小3=うさぎ・小4=しか・小5=くま（4/2〜翌年4/1 生まれが同学年。年度開始月に関係なく4月始まり）
+- [x] 役割の選択肢 → 固定値で 組長／次長 だけ。くまが3人以上の組だけ中期がある
 - [x] 履修マスタの初期データ → 元表の Excel（分類課目細目.xlsx）から `supabase/master/curriculum.csv` を作って取り込む。以前の仮データ（code が T で始まる）は論理削除した（`supabase/dev/retire_curriculum_test.sql`）
 - [x] 修了の自動判定 → 入れない。修了・授与は手動で記録する（required_count は目安として表示するだけ）
-- [ ] scout_private を一般リーダーにもPCで見せるか（現状はadminのみ）
+- [x] scout_private を一般リーダーにもPCで見せるか → 見せない（admin のみ）。スカウトの基本情報は全リーダーが閲覧できる
 
 ## 履修マスタCSV
 

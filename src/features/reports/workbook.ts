@@ -67,8 +67,8 @@ function conditionsSheet(input: WorkbookInput): Sheet {
     rows.push(['注意', `この端末に未送信の変更が ${input.pending} 件あります（この出力には含まれています）`]);
   }
   rows.push(['注意', 'この端末に同期済みのデータから作成しています。最終同期より後に他の端末で入力された内容は含まれません']);
-  if (input.attendance.usedFallback) {
-    rows.push(['注意', `${input.fiscalYear}年度の組・所属が登録されていないため、在籍中の全員を出力しています`]);
+  if (input.attendance.missingBirthDate > 0) {
+    rows.push(['注意', `生年月日が未入力のスカウトが ${input.attendance.missingBirthDate} 人います（学年が分からないため出力していません）`]);
   }
   return { name: '条件', headerRows: 1, frozenCols: 0, rows, widths: [12, 80] };
 }

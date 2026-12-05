@@ -1,3 +1,4 @@
+import { MissingBirthDateNotice } from '../scouts/MissingBirthDateNotice';
 import { Link } from 'react-router-dom';
 import type { Scout } from '../../db/db';
 import { Notice } from '../../app/ui';
@@ -18,10 +19,8 @@ export function CurriculumHomePage() {
   return (
     <div className="space-y-3">
       <h1 className="text-xl font-bold">ブックの記録</h1>
-      {result.usedFallback && !empty && (
-        <Notice tone="warn">{fiscalYear}年度の組・所属が登録されていないため、在籍中の全員を表示しています。</Notice>
-      )}
-      {empty && <Notice tone="warn">表示するスカウトがいません。</Notice>}
+      <MissingBirthDateNotice count={result.missingBirthDate} />
+      {empty && <Notice tone="warn">表示するスカウトがいません（{fiscalYear}年度に小学3〜5年で在籍しているスカウトが対象です）。</Notice>}
       {result.groups.map((g) => {
         const byRank = new Map<Rank | null, Scout[]>();
         for (const s of g.scouts) {

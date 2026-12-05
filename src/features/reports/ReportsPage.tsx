@@ -1,3 +1,4 @@
+import { MissingBirthDateNotice } from '../scouts/MissingBirthDateNotice';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -134,9 +135,7 @@ export function ReportsPage() {
         <Segmented value={view} options={VIEWS} onChange={(v) => update({ view: v })} />
       </div>
 
-      {reports.attendance.usedFallback && (
-        <Notice tone="warn">{fiscalYear}年度の組・所属が登録されていないため、在籍中の全員を表示しています。</Notice>
-      )}
+      <MissingBirthDateNotice count={reports.attendance.missingBirthDate} />
       {view === 'attendance' && <AttendanceMatrix report={reports.attendance} />}
       {view === 'cubbook' && <CubbookMatrix report={reports.cubbook} />}
       {view === 'challenge' && <ChallengeMatrix report={reports.challenge} />}

@@ -8,6 +8,7 @@ import { attendanceId } from '../../lib/uuid';
 import { Button, Notice } from '../../app/ui';
 import { activityKindLabel } from '../activities/labels';
 import { useMyMember } from '../members/useMyMember';
+import { MissingBirthDateNotice } from '../scouts/MissingBirthDateNotice';
 import { ATTENDANCE_LABELS, buildRoster, type AttendanceStatus, type RosterRow } from './roster';
 
 /** 選ばれているときの色 */
@@ -126,13 +127,9 @@ function AttendanceSheet({ activity, startMonth }: { activity: Activity; startMo
             </Button>
           </div>
 
-          {roster.usedFallback && roster.rows.length > 0 && (
-            <Notice tone="warn">
-              {fiscalYear}年度の組・所属が登録されていないため、在籍中の全員を表示しています。
-            </Notice>
-          )}
+          <MissingBirthDateNotice count={roster.missingBirthDate} />
           {roster.rows.length === 0 && (
-            <Notice tone="warn">表示するスカウトがいません。スカウトや年度所属が登録されているか確認してください。</Notice>
+            <Notice tone="warn">表示するスカウトがいません（活動日に小学3〜5年で在籍しているスカウトが対象です）。</Notice>
           )}
 
           {roster.groups.map((g) => (

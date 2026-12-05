@@ -46,7 +46,7 @@ export type Database = {
           joined_on: string | null;
           registration_no: string | null;
           school: string | null;
-          status: 'active' | 'advanced' | 'left';
+          status: 'active' | 'suspended' | 'left';
           left_on: string | null;
           note: string | null;
         }
@@ -74,9 +74,9 @@ export type Database = {
           den_id: string | null;
           grade: number | null;
           rank: 'usagi' | 'shika' | 'kuma' | null;
-          role_term1: string | null;
-          role_term2: string | null;
-          role_term3: string | null;
+          role_term1: 'leader' | 'sub_leader' | null;
+          role_term2: 'leader' | 'sub_leader' | null;
+          role_term3: 'leader' | 'sub_leader' | null;
         }
       >;
       activities: Row<

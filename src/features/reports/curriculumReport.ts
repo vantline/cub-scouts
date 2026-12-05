@@ -44,7 +44,8 @@ export type CurriculumSection = {
 export type CurriculumReport = {
   bookType: BookType;
   sections: CurriculumSection[];
-  usedFallback: boolean;
+  /** 在籍中なのに生年月日が未入力で、表に出せない人数 */
+  missingBirthDate: number;
 };
 
 export type CurriculumReportInput = ReportFilter & {
@@ -87,7 +88,7 @@ export function buildCurriculumReport(input: CurriculumReportInput): CurriculumR
     m.set(a.item_id, a);
   }
 
-  const { rows: scouts, usedFallback } = reportScouts(input, input);
+  const { rows: scouts, missingBirthDate } = reportScouts(input, { ...input, yearRange: [input.yearStart, input.yearEnd] });
 
   const section = (key: string, title: string, rank: Rank | null, roots: TreeNode[], members: typeof scouts): CurriculumSection => {
     const columns = roots.flatMap((root) => unitsOf(root).map((unit) => ({ unit, group: unit.parent ?? unit })));
@@ -106,7 +107,7 @@ export function buildCurriculumReport(input: CurriculumReportInput): CurriculumR
   };
 
   if (input.bookType === 'challenge') {
-    return { bookType: 'challenge', sections: [section('challenge', 'チャレンジ章', null, forest, scouts)], usedFallback };
+    return { bookType: 'challenge', sections: [section('challenge', 'チャレンジ章', null, forest, scouts)], missingBirthDate };
   }
 
   const sections: CurriculumSection[] = [];
@@ -118,5 +119,5 @@ export function buildCurriculumReport(input: CurriculumReportInput): CurriculumR
   }
   const unranked = scouts.filter((s) => !s.rank);
   if (unranked.length > 0) sections.push(section('none', '年次未設定', null, [], unranked));
-  return { bookType: 'cubbook', sections, usedFallback };
+  return { bookType: 'cubbook', sections, missingBirthDate };
 }

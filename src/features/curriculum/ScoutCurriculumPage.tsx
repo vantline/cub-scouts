@@ -1,3 +1,4 @@
+import { scoutRank } from '../scouts/eligibility';
 import { useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -42,13 +43,6 @@ export function ScoutCurriculumPage() {
   const book: BookType = params.get('book') === 'challenge' ? 'challenge' : 'cubbook';
   const { fiscalYear } = useFiscalYear();
   const scout = useLiveQuery(async () => (await db.scouts.get(scoutId)) ?? null, [scoutId]);
-  const enrollment = useLiveQuery(
-    async () =>
-      (await db.enrollments.where('[scout_id+fiscal_year]').equals([scoutId, fiscalYear]).toArray()).find(
-        (e) => e.deleted_at === null,
-      ) ?? null,
-    [scoutId, fiscalYear],
-  );
   const items = useCurriculumItems();
   const completions = useLiveQuery(() => db.completions.where('scout_id').equals(scoutId).toArray(), [scoutId]);
   const awards = useLiveQuery(() => db.awards.where('scout_id').equals(scoutId).toArray(), [scoutId]);
@@ -61,13 +55,13 @@ export function ScoutCurriculumPage() {
   );
   const awardByItem = useMemo(() => indexAwards(awards ?? []), [awards]);
 
-  if (scout === undefined || enrollment === undefined || !items || !completions || !awards) {
+  if (scout === undefined || !items || !completions || !awards) {
     return <p className="text-gray-500">読み込み中…</p>;
   }
   if (!scout || scout.deleted_at) return <Notice tone="warn">このスカウトは見つかりません。</Notice>;
 
-  // 年次は選択中の年度の所属から。未設定なら画面で選ぶ（URL の rank）
-  const enrolledRank = enrollment?.rank ?? null;
+  // 年次は生年月日と選択中の年度から計算する。小3〜小5 でなければ画面で選ぶ（URL の rank）
+  const enrolledRank = scoutRank(scout, fiscalYear);
   const pickedRank = RANKS.find((r) => r === params.get('rank')) ?? 'usagi';
   const rank: Rank = enrolledRank ?? pickedRank;
   const ctx: Ctx = { scout, done: new Set(byItem.keys()), byItem, date };
@@ -101,7 +95,12 @@ export function ScoutCurriculumPage() {
         <>
           {!enrolledRank && (
             <div className="space-y-2">
-              <Notice tone="warn">{fiscalYear}年度の年次が登録されていません。表示する年次を選んでください。</Notice>
+              <Notice tone="warn">
+                {scout.birth_date
+                  ? `${fiscalYear}年度は小学3〜5年ではないため、年次が決まりません。`
+                  : '生年月日が未入力のため、年次が決まりません。'}
+                表示する年次を選んでください。
+              </Notice>
               <Segmented value={rank} options={RANKS.map((r) => [r, RANK_LABELS[r]])} onChange={(r) => setParam('rank', r)} />
             </div>
           )}

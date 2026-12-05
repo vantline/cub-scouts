@@ -26,11 +26,13 @@ const att = (activityId: string, scoutId: string, status: Attendance['status'], 
 });
 
 const dens = [den('d1', 1), den('d2', 2)];
+// 2026年度：2017-04-02〜2018-04-01 生まれ = 小3（うさぎ）、2015年度生まれ = 小5（くま）
 const scouts = [
-  scout('s1', 'あ'),
-  scout('s2', 'い'),
-  scout('s3', 'う', { status: 'left' }), // 年度途中で退団
-  scout('s4', 'え'), // この年度の所属なし
+  scout('s1', 'あ', { birth_date: '2017-06-01' }),
+  scout('s2', 'い', { birth_date: '2015-10-10' }),
+  scout('s3', 'う', { birth_date: '2018-04-01', status: 'left', left_on: '2026-07-01' }), // 年度途中で退団
+  scout('s4', 'え', { birth_date: '2014-05-05' }), // 2026年度は小6 → 出さない
+  scout('s5', 'お', { status: 'left', left_on: '2026-03-31', birth_date: '2017-05-05' }), // 前年度に退団 → 出さない
 ];
 const enrollments = [
   enr('s1', 'd1', 2026, 'usagi'),
@@ -177,17 +179,18 @@ describe('buildCurriculumReport', () => {
     expect([...usagi.doneByUnit.values()]).toEqual([1, 1, 0]);
   });
 
-  it('年次が未設定のスカウトは「年次未設定」の表に入れる（列なし）', () => {
+  it('年次は年度所属ではなく生年月日から決める。生年月日が未入力の在籍者は出さずに数える', () => {
     const r = buildCurriculumReport({
       ...curriculumInput,
       bookType: 'cubbook',
-      enrollments: [enr('s1', 'd1', 2026, null), ...enrollments.slice(1)],
+      scouts: [...scouts, scout('s6', 'か')],
+      enrollments: [enr('s1', 'd1', 2026, 'kuma'), ...enrollments.slice(1)],
     });
-    expect(r.sections.map((s) => [s.title, s.rank, s.columns.length, s.rows.length])).toEqual([
-      ['くま', 'kuma', 1, 1],
-      ['うさぎ', 'usagi', 3, 1],
-      ['年次未設定', null, 0, 1],
+    expect(r.sections.map((s) => [s.title, s.rank, s.columns.length, s.rows.map((x) => x.scout.id)])).toEqual([
+      ['くま', 'kuma', 1, ['s2']],
+      ['うさぎ', 'usagi', 3, ['s1', 's3']],
     ]);
+    expect(r.missingBirthDate).toBe(1);
   });
 
   it('チャレンジ章：全員の表。列は課目（分類で見出しをまとめる）', () => {
