@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateTempPassword, wouldLeaveNoAdmin, type AdminMember } from './memberAdmin';
+import { generateTempPassword, wouldLeaveNoAdmin, type AdminMember } from './memberAdminRules';
 
 const m = (id: string, role: AdminMember['role'], active = true): AdminMember => ({
   member_id: id, user_id: `u${id}`, display_name: id, role, active, email: null, last_sign_in_at: null, banned: false,
