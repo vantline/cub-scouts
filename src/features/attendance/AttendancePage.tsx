@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Activity } from '../../db/db';
 import { saveRow, saveRows } from '../../db/write';
-import { fiscalYearOf, formatDateJa } from '../../lib/dates';
+import { fiscalYearOf, formatDateJa, todayLocal } from '../../lib/dates';
 import { attendanceId } from '../../lib/uuid';
 import { Button, Notice } from '../../app/ui';
 import { activityKindLabel } from '../activities/labels';
@@ -67,6 +67,24 @@ function AttendanceSheet({ activity, startMonth }: { activity: Activity; startMo
     [data, activity, fiscalYear],
   );
   const [bulkBusy, setBulkBusy] = useState(false);
+  // 過去の活動で記録済みの出欠を変えるときは、この画面に入ってから最初の1回だけ確認する
+  // （別の画面へ行って戻ると、画面が作り直されるのでまた確認する）
+  const [changeConfirmed, setChangeConfirmed] = useState(false);
+  const isPast = activity.held_on < todayLocal();
+
+  const change = (row: RosterRow, status: AttendanceStatus) => {
+    if (row.status === status) return;
+    if (isPast && row.status !== null && !changeConfirmed) {
+      const ok = window.confirm(
+        `${formatDateJa(activity.held_on)}の活動の出欠を変更しますか？
+${row.scout.name}：${ATTENDANCE_LABELS[row.status]} → ${ATTENDANCE_LABELS[status]}
+（この画面にいる間は、2人目からは確認しません）`,
+      );
+      if (!ok) return;
+      setChangeConfirmed(true);
+    }
+    void record(row, status);
+  };
 
   const record = (row: RosterRow, status: AttendanceStatus) =>
     saveRow('attendances', {
@@ -157,9 +175,7 @@ function AttendanceSheet({ activity, startMonth }: { activity: Activity; startMo
                             type="button"
                             aria-pressed={selected}
                             aria-label={ATTENDANCE_LABELS[k]}
-                            onClick={() => {
-                              if (!selected) void record(row, k);
-                            }}
+                            onClick={() => change(row, k)}
                             className={`h-10 w-10 rounded-lg border text-sm font-bold ${
                               selected ? STATUS_STYLE[k] : 'border-gray-300 bg-white text-gray-500 active:bg-gray-100'
                             }`}

@@ -4,7 +4,7 @@
  */
 import type { Activity, Attendance, Den, Enrollment, Scout } from '../../db/db';
 import type { Rank } from '../curriculum/tree';
-import { countMissingBirthDate, isCurrentlyOnRoster, isOnRoster, scoutRank } from '../scouts/eligibility';
+import { compareByGradeKana, countMissingBirthDate, isCurrentlyOnRoster, isOnRoster, scoutRank } from '../scouts/eligibility';
 
 export type AttendanceStatus = Attendance['status'];
 
@@ -58,8 +58,7 @@ export type RosterInput = {
 };
 
 const alive = <T extends { deleted_at: string | null }>(r: T) => r.deleted_at === null;
-const byKana = (a: RosterRow, b: RosterRow) =>
-  a.scout.name_kana.localeCompare(b.scout.name_kana, 'ja') || a.scout.id.localeCompare(b.scout.id);
+const byKana = (a: Scout, b: Scout) => a.name_kana.localeCompare(b.name_kana, 'ja') || a.id.localeCompare(b.id);
 
 const byDenOrder = (a: { den: Den | null }, b: { den: Den | null }) => {
   if (!a.den) return 1;
@@ -81,6 +80,7 @@ function densByScout(fiscalYear: number, enrollments: Enrollment[], dens: Den[])
  * 活動の名簿を作る（docs/screens.md「名簿に入るスカウト」）。
  * - 活動日に名簿に入る人（その年度に小3〜小5、活動日に在籍。活動日より後に休隊・退団した人も出す）
  * - この活動に出欠が記録済みのスカウトは必ず含める（年齢や状態が変わっても記録が消えないように）
+ * - 組ごとに、くま → しか → うさぎ、同じ年次はふりがな順
  */
 export function buildRoster(input: RosterInput): Roster {
   const scouts = input.scouts.filter(alive);
@@ -102,7 +102,8 @@ export function buildRoster(input: RosterInput): Roster {
     const attendance = attendanceByScout.get(id) ?? null;
     rows.push({ scout, den: denByScout.get(id) ?? null, attendance, status: normalizeStatus(attendance?.status) });
   }
-  rows.sort(byKana);
+  const order = compareByGradeKana(input.fiscalYear);
+  rows.sort((a, b) => order(a.scout, b.scout));
 
   const groupMap = new Map<string, RosterGroup>();
   for (const row of rows) {
@@ -128,7 +129,8 @@ export type ScoutGroup = { den: Den | null; scouts: Scout[] };
  * 年度の組ごとのスカウト一覧（ブックの記録・照会・Excel で使う）。
  * - period を渡さなければ今の名簿（在籍中で、その年度に小3〜小5）
  * - period（年度の初日〜末日など）を渡せば、その期間に名簿に入る人（途中で休隊・退団した人も含む。照会用）
- * 組は sort_order 順、組の中はふりがな順。組未設定は最後。rankByScout はその年度の年次（生年月日から計算）。
+ * 組は sort_order 順、組の中はふりがな順（order = 'gradeKana' なら、くま → しか → うさぎ、同じ年次はふりがな順）。
+ * 組未設定は最後。rankByScout はその年度の年次（生年月日から計算）。
  */
 export function buildScoutGroups(input: {
   fiscalYear: number;
@@ -136,6 +138,7 @@ export function buildScoutGroups(input: {
   enrollments: Enrollment[];
   dens: Den[];
   period?: [string, string];
+  order?: 'kana' | 'gradeKana';
 }): { groups: ScoutGroup[]; rankByScout: Map<string, Rank>; missingBirthDate: number } {
   const denByScout = densByScout(input.fiscalYear, input.enrollments, input.dens);
   const { period } = input;
@@ -156,7 +159,7 @@ export function buildScoutGroups(input: {
   }
   const groups = [...groupMap.values()].sort(byDenOrder);
   for (const g of groups) {
-    g.scouts.sort((a, b) => a.name_kana.localeCompare(b.name_kana, 'ja') || a.id.localeCompare(b.id));
+    g.scouts.sort(input.order === 'gradeKana' ? compareByGradeKana(input.fiscalYear) : byKana);
   }
   return { groups, rankByScout, missingBirthDate: countMissingBirthDate(input.scouts) };
 }

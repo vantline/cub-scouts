@@ -8,6 +8,7 @@ import { useFiscalYear } from '../fiscalYear/useFiscalYear';
 import { useMyMember } from '../members/useMyMember';
 import { useYearCommendations } from '../commendations/useYearCommendations';
 import {
+  compareByGradeKana,
   gradeLabel,
   isCurrentlyOnRoster,
   normalizeScoutStatus,
@@ -55,7 +56,8 @@ export function ScoutListPage() {
     if (!data) return null;
     const needle = q.trim();
     const match = (s: Scout) => !needle || s.name.includes(needle) || s.name_kana.includes(needle);
-    const sorted = data.scouts.filter(match).sort((a, b) => a.name_kana.localeCompare(b.name_kana, 'ja'));
+    // 年次（学年の高い順）→ ふりがな順。組は関係なし
+    const sorted = data.scouts.filter(match).sort(compareByGradeKana(fiscalYear));
     if (view === 'roster') {
       return {
         main: sorted.filter((s) => isCurrentlyOnRoster(s, fiscalYear)),

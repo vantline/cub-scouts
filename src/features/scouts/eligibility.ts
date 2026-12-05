@@ -55,6 +55,19 @@ export function gradeLabel(grade: number | null): string {
   return '中学卒業以上';
 }
 
+/**
+ * 年次の順（くま → しか → うさぎ）、同じ年次はふりがな順に並べる比較関数。
+ * 年次のない人（小3〜小5 でない・生年月日がない）は最後にふりがな順。出欠・組と役割・スカウト一覧で使う
+ */
+export function compareByGradeKana(fiscalYear: number) {
+  const order = (s: Pick<Scout, 'birth_date'>) => {
+    const grade = schoolGrade(s.birth_date, fiscalYear);
+    return rankForGrade(grade) ? -grade! : 0;
+  };
+  return (a: Pick<Scout, 'id' | 'birth_date' | 'name_kana'>, b: Pick<Scout, 'id' | 'birth_date' | 'name_kana'>) =>
+    order(a) - order(b) || a.name_kana.localeCompare(b.name_kana, 'ja') || a.id.localeCompare(b.id);
+}
+
 type RosterScout = Pick<Scout, 'birth_date' | 'joined_on' | 'status' | 'left_on' | 'deleted_at'>;
 
 /**

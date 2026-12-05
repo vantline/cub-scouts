@@ -69,7 +69,7 @@ function DenAssignment({ troopId, fiscalYear, scouts, dens, enrollments, denAwar
     [dens, fiscalYear],
   );
   const { groups, rankByScout, missingBirthDate } = useMemo(
-    () => buildScoutGroups({ fiscalYear, scouts, enrollments, dens }),
+    () => buildScoutGroups({ fiscalYear, scouts, enrollments, dens, order: 'gradeKana' }),
     [fiscalYear, scouts, enrollments, dens],
   );
   const enrollmentByScout = useMemo(

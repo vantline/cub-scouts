@@ -49,6 +49,21 @@ describe('buildRoster', () => {
     expect(r.missingBirthDate).toBe(1);
   });
 
+  it('組の中は、くま → しか → うさぎ、同じ年次はふりがな順', () => {
+    const r = buildRoster({
+      activity, fiscalYear: 2026,
+      scouts: [
+        scout('u1', 'あ', { birth_date: '2017-06-01' }), // うさぎ
+        scout('k1', 'た', { birth_date: '2015-06-01' }), // くま
+        scout('s1', 'か', { birth_date: '2016-06-01' }), // しか
+        scout('k2', 'さ', { birth_date: '2016-03-01' }), // 早生まれでくま
+        scout('u2', 'い', { birth_date: '2018-04-01' }), // 早生まれでうさぎ
+      ],
+      enrollments: ['u1', 'k1', 's1', 'k2', 'u2'].map((id) => enrollment(id, 'd1')), dens, attendances: [],
+    });
+    expect(r.rows.map((x) => x.scout.id)).toEqual(['k2', 'k1', 's1', 'u1', 'u2']);
+  });
+
   it('名簿に入らなくても、記録済みの出欠があれば表示する', () => {
     const r = buildRoster({
       activity, fiscalYear: 2026, scouts: [...scouts, scout('s6', 'かとう', { birth_date: '2010-01-01' })], enrollments, dens,
@@ -146,6 +161,21 @@ describe('buildScoutGroups', () => {
     ]);
     expect(Object.fromEntries(r.rankByScout)).toEqual({ s1: 'usagi', s2: 'kuma', s3: 'shika', s4: 'shika' });
     expect(r.missingBirthDate).toBe(1);
+  });
+
+  it("order: 'gradeKana' なら組の中を くま → しか → うさぎ → ふりがな順にする（組と役割）", () => {
+    const r = buildScoutGroups({
+      fiscalYear: 2026,
+      scouts: [
+        scout('s1', 'あおき', { birth_date: '2017-06-01' }),
+        scout('s2', 'いとう', { birth_date: '2015-05-01' }),
+        scout('s3', 'うえだ', { birth_date: '2016-06-01' }),
+      ],
+      enrollments: [enrollment('s1', 'd1'), enrollment('s2', 'd1'), enrollment('s3', 'd1')],
+      dens,
+      order: 'gradeKana',
+    });
+    expect(r.groups[0].scouts.map((s) => s.id)).toEqual(['s2', 's3', 's1']);
   });
 
   it('期間を渡すと、期間中に休隊・退団した人も含める（照会用）', () => {

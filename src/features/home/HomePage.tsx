@@ -9,8 +9,6 @@ import { useFiscalYear } from '../fiscalYear/useFiscalYear';
 import { activityKindLabel } from '../activities/labels';
 import { useMyMember } from '../members/useMyMember';
 
-const PAST_LIMIT = 20;
-
 export function HomePage() {
   const me = useMyMember();
   const sync = useSyncStatus();
@@ -67,9 +65,9 @@ function ActivityList({ troopId, troopName, isAdmin }: { troopId: string; troopN
   return (
     <div className="space-y-5">
       <InstallGuide />
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="min-w-0 truncate text-xl font-bold text-brand-900">{troopName || '活動'}</h1>
-        <label className="relative shrink-0">
+      <div className="space-y-2">
+        <h1 className="text-xl font-bold text-brand-900">{troopName || '活動'}</h1>
+        <label className="relative inline-block">
           <span className="sr-only">表示する年度</span>
           <select
             value={fiscalYear}
@@ -118,7 +116,7 @@ function ActivityList({ troopId, troopName, isAdmin }: { troopId: string; troopN
         today={today}
         empty={isCurrent ? '予定されている活動はありません' : 'この年度の活動はありません'}
       />
-      {isCurrent && <Section title="これまでの活動" activities={past.slice(0, PAST_LIMIT)} today={today} empty="まだ活動がありません" />}
+      {isCurrent && <Section title="これまでの活動" activities={past} today={today} empty="まだ活動がありません" />}
 
       <section className="space-y-2">
         <h2 className="text-sm font-bold text-gray-500">名簿・管理</h2>
