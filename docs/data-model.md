@@ -53,7 +53,7 @@ DDLの正本は `supabase/migrations/` にある。この文書はその概要�
 
 **activities**：held_on(活動日), kind(troop_meeting=隊集会 / den_meeting=組集会 / group_event=団行事 / district_event=地区行事), title, place, note。target_den_id は使わない（「対象」は廃止。活動は全員が対象）
 
-**attendances**：activity_id, scout_id, status(present=出席 / absent=欠席 / excused=公休 / late=遅刻 / early_leave=早退), note。出席率は（出席・遅刻・早退）÷（対象だった活動の数 − 公休）。入隊前・休隊／退団後の活動は、出欠がなければ対象外
+**attendances**：activity_id, scout_id, status(present=出席 / absent=欠席 / excused=公休 / late=遅刻 / early_leave=早退), note。出席率は（出席・遅刻・早退・公休）÷（対象だった活動の数）。入隊前・休隊／退団後の活動は、出欠がなければ対象外
 
 **curriculum_items**（ツリー構造。1テーブルで両方のブックを持つ）
 

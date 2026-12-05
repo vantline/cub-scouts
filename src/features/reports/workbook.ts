@@ -80,7 +80,7 @@ function conditionsSheet(input: WorkbookInput): Sheet {
   return { name: '条件', headerRows: 1, frozenCols: 0, rows, widths: [12, 80] };
 }
 
-const ATTENDANCE_COLUMNS = ['present', 'late', 'early_leave', 'absent', 'excused'] as const;
+const ATTENDANCE_COLUMNS = ['present', 'absent', 'late', 'early_leave', 'excused'] as const;
 
 function attendanceSheet(r: AttendanceReport): Sheet {
   const fixed = ['組', '氏名', 'ふりがな'];
@@ -106,16 +106,17 @@ function attendanceSheet(r: AttendanceReport): Sheet {
     formatRate(row.rate),
   ]);
   const footer: Cell[] = ['', '出席人数', '', ...r.activities.map((a) => r.attendedByActivity.get(a.id) ?? 0), ...totals.map(() => '')];
+  const footerRate: Cell[] = ['', '出席率', '', ...r.activities.map((a) => formatRate(r.rateByActivity.get(a.id) ?? null)), ...totals.map(() => '')];
   const legend: Cell[] = [
     '',
     [...ATTENDANCE_COLUMNS.map((s) => `${ATTENDANCE_MARKS[s]}=${ATTENDANCE_LABELS[s]}`), '空欄=未入力', '―=対象外（入隊前・休隊／退団後）'].join('　') +
-      '。出席率＝(出席・遅刻・早退)÷(対象だった活動の数−公休)。出席人数は遅刻・早退を含む',
+      '。出席率＝(出席・遅刻・早退・公休)÷(対象だった活動の数)。出席人数は遅刻・早退・公休を含む。活動ごとの出席率＝出席人数÷その活動が対象だった人数',
   ];
   return {
     name: '出欠表',
     headerRows: 2,
     frozenCols: 3,
-    rows: [header1, header2, ...body, footer, [], legend],
+    rows: [header1, header2, ...body, footer, footerRate, [], legend],
     widths: [8, 14, 16, ...r.activities.map(() => 6), ...ATTENDANCE_COLUMNS.map(() => 6), 7, 7],
   };
 }

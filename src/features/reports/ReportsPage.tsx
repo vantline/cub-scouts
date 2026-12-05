@@ -237,7 +237,7 @@ const MARK_STYLE: Record<AttendanceStatus, string> = {
   absent: 'text-red-600',
 };
 
-const COUNT_COLUMNS = ['present', 'late', 'early_leave', 'absent', 'excused'] as const;
+const COUNT_COLUMNS = ['present', 'absent', 'late', 'early_leave', 'excused'] as const;
 
 function AttendanceMatrix({ report }: { report: AttendanceReport }) {
   if (report.rows.length === 0) return <Notice tone="warn">表示するスカウトがいません。</Notice>;
@@ -302,10 +302,19 @@ function AttendanceMatrix({ report }: { report: AttendanceReport }) {
             ))}
             <td className={`${td} bg-gray-100`} colSpan={COUNT_COLUMNS.length + 2} />
           </tr>
+          <tr>
+            <th className={`${th} ${stickyCol} bg-gray-100`}>出席率</th>
+            {report.activities.map((a) => (
+              <td key={a.id} className={`${td} bg-gray-100`}>
+                {formatRate(report.rateByActivity.get(a.id) ?? null)}
+              </td>
+            ))}
+            <td className={`${td} bg-gray-100`} colSpan={COUNT_COLUMNS.length + 2} />
+          </tr>
         </tfoot>
       </MatrixFrame>
       <p className="text-xs text-gray-500">
-        {COUNT_COLUMNS.map((k) => `${ATTENDANCE_MARKS[k]} ${ATTENDANCE_LABELS[k]}`).join('　')}　空欄 未入力　― 対象外（入隊前・休隊／退団後）。出席率は（出席・遅刻・早退）÷（対象だった活動の数 − 公休）。出席人数は遅刻・早退を含む
+        {COUNT_COLUMNS.map((k) => `${ATTENDANCE_MARKS[k]} ${ATTENDANCE_LABELS[k]}`).join('　')}　空欄 未入力　― 対象外（入隊前・休隊／退団後）。出席率は（出席・遅刻・早退・公休）÷（対象だった活動の数）。出席人数は遅刻・早退・公休を含み、活動ごとの出席率は 出席人数 ÷ その活動が対象だった人数
       </p>
     </>
   );

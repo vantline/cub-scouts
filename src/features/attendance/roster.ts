@@ -8,7 +8,7 @@ import { compareByGradeKana, countMissingBirthDate, isCurrentlyOnRoster, isOnRos
 
 export type AttendanceStatus = Attendance['status'];
 
-export const ATTENDANCE_STATUSES: readonly AttendanceStatus[] = ['present', 'absent', 'excused', 'late', 'early_leave'];
+export const ATTENDANCE_STATUSES: readonly AttendanceStatus[] = ['present', 'absent', 'late', 'early_leave', 'excused'];
 
 export const ATTENDANCE_LABELS: Record<AttendanceStatus, string> = {
   present: '出席',

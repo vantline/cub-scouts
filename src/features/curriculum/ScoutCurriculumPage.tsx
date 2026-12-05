@@ -4,7 +4,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Award, type Completion, type Scout } from '../../db/db';
 import { saveRow, softDelete } from '../../db/write';
-import { formatDateJa, todayLocal } from '../../lib/dates';
+import { fiscalYearOf, formatDateJa, todayLocal } from '../../lib/dates';
 import { useFiscalYear } from '../fiscalYear/useFiscalYear';
 import { awardId } from '../../lib/uuid';
 import { Button, Field, Input, Notice, Segmented, Textarea } from '../../app/ui';
@@ -30,6 +30,9 @@ type Ctx = {
   done: ReadonlySet<string>;
   byItem: Map<string, Completion>;
   date: string;
+  /** 選択中の年度と、隊の年度開始月（チャレンジ章の取得が今年度のものか判定する） */
+  fiscalYear: number;
+  startMonth: number;
 };
 
 /**
@@ -41,7 +44,7 @@ export function ScoutCurriculumPage() {
   const { scoutId = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const book: BookType = params.get('book') === 'challenge' ? 'challenge' : 'cubbook';
-  const { fiscalYear } = useFiscalYear();
+  const { fiscalYear, startMonth } = useFiscalYear();
   const scout = useLiveQuery(async () => (await db.scouts.get(scoutId)) ?? null, [scoutId]);
   const items = useCurriculumItems();
   const completions = useLiveQuery(() => db.completions.where('scout_id').equals(scoutId).toArray(), [scoutId]);
@@ -64,7 +67,7 @@ export function ScoutCurriculumPage() {
   const enrolledRank = scoutRank(scout, fiscalYear);
   const pickedRank = RANKS.find((r) => r === params.get('rank')) ?? 'usagi';
   const rank: Rank = enrolledRank ?? pickedRank;
-  const ctx: Ctx = { scout, done: new Set(byItem.keys()), byItem, date };
+  const ctx: Ctx = { scout, done: new Set(byItem.keys()), byItem, date, fiscalYear, startMonth };
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     next.set(key, value);
@@ -178,8 +181,14 @@ function ChallengeCategory({ category, ctx }: { category: TreeNode; ctx: Ctx }) 
 function ChallengeSubject({ subject, ctx }: { subject: TreeNode; ctx: Ctx }) {
   const [open, setOpen] = useState(false);
   const c = ctx.byItem.get(subject.item.id);
+  // 選択中の年度以外（前年度までなど）に取得した章は取り消せない。日付も出さず「取得済み」とだけ出す
+  const locked = !!c && fiscalYearOf(c.completed_on, ctx.startMonth) !== ctx.fiscalYear;
   return (
-    <li className={`rounded-lg border ${c ? 'border-green-600 bg-green-50' : 'border-gray-200 bg-white'}`}>
+    <li
+      className={`rounded-lg border ${
+        locked ? 'border-gray-200 bg-gray-100 text-gray-500' : c ? 'border-green-600 bg-green-50' : 'border-gray-200 bg-white'
+      }`}
+    >
       <div className="flex min-h-11 items-center gap-2 pr-2">
         <button
           type="button"
@@ -192,7 +201,16 @@ function ChallengeSubject({ subject, ctx }: { subject: TreeNode; ctx: Ctx }) {
           </span>
           <span className="min-w-0 font-medium">{itemLabel(subject.item)}</span>
         </button>
-        <StatusButton completion={c} onClick={() => toggle(subject, c, ctx)} pendingLabel="未取得" label={subject.item.name} />
+        {locked ? (
+          <span
+            aria-label={`${subject.item.name}：${ctx.fiscalYear}年度より前に取得済み（取り消せません）`}
+            className="shrink-0 cursor-not-allowed rounded border border-gray-300 bg-gray-200 px-2 py-1 text-xs font-bold text-gray-500"
+          >
+            取得済み
+          </span>
+        ) : (
+          <StatusButton completion={c} onClick={() => toggle(subject, c, ctx)} pendingLabel="未取得" label={subject.item.name} />
+        )}
       </div>
       {open && (
         <ol className="space-y-1 border-t border-gray-100 px-3 py-2 text-sm text-gray-700">

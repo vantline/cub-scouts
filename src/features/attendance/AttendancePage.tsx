@@ -22,8 +22,8 @@ const STATUS_STYLE: Record<AttendanceStatus | 'none', string> = {
   none: 'bg-white text-gray-500 border-gray-300 border-dashed',
 };
 
-/** ボタンの並び（左ほどよく使う） */
-const BUTTON_ORDER: readonly AttendanceStatus[] = ['present', 'absent', 'excused', 'late', 'early_leave'];
+/** ボタンの並び：出席・欠席・遅刻・早退・公休 */
+const BUTTON_ORDER: readonly AttendanceStatus[] = ['present', 'absent', 'late', 'early_leave', 'excused'];
 const BUTTON_LABEL: Record<AttendanceStatus, string> = {
   present: '出',
   absent: '欠',
@@ -32,7 +32,7 @@ const BUTTON_LABEL: Record<AttendanceStatus, string> = {
   early_leave: '早',
 };
 
-/** 出欠登録（スマホ）。1人ごとに 出・欠・公・遅・早 のボタンを並べ、1回のタップで決める */
+/** 出欠登録（スマホ）。1人ごとに 出・欠・遅・早・公 のボタンを並べ、1回のタップで決める */
 export function AttendancePage() {
   const { id = '' } = useParams();
   const me = useMyMember();

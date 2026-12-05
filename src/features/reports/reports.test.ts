@@ -67,14 +67,16 @@ describe('buildAttendanceReport', () => {
     const r = buildAttendanceReport(input);
     expect(r.activities.map((a) => a.id)).toEqual(['a1', 'a2', 'a3']);
     expect(r.rows.map((x) => x.scout.id)).toEqual(['s1', 's3', 's2']);
-    // 遅刻・早退も出席人数に数える
-    expect([...r.attendedByActivity]).toEqual([['a1', 2], ['a2', 0], ['a3', 1]]);
+    // 遅刻・早退・公休も出席人数に数える
+    expect([...r.attendedByActivity]).toEqual([['a1', 2], ['a2', 1], ['a3', 1]]);
+    // 活動ごとの出席率 = 出席人数 ÷ 対象の人数（未入力も分母に入る）
+    expect([...r.rateByActivity].map(([id, v]) => [id, v === null ? null : Math.round(v * 100)])).toEqual([['a1', 67], ['a2', 33], ['a3', 33]]);
   });
 
-  it('出席率 =（出席・遅刻・早退）÷（活動の数 − 公休）。未入力は分母に入る', () => {
+  it('出席率 =（出席・遅刻・早退・公休）÷（対象だった活動の数）。未入力は分母に入る', () => {
     const r = buildAttendanceReport(input);
     const s1 = r.rows.find((x) => x.scout.id === 's1')!;
-    expect(s1).toMatchObject({ attended: 2, unrecorded: 0, denominator: 2, rate: 1 });
+    expect(s1).toMatchObject({ attended: 3, unrecorded: 0, denominator: 3, rate: 1 });
     expect(s1.counts).toEqual({ present: 1, absent: 0, excused: 1, late: 1, early_leave: 0 });
     const s2 = r.rows.find((x) => x.scout.id === 's2')!;
     expect(s2).toMatchObject({ attended: 1, unrecorded: 1, denominator: 3 }); // a2 は論理削除されたので未入力
@@ -99,8 +101,13 @@ describe('buildAttendanceReport', () => {
     expect(l).toMatchObject({ attended: 1, unrecorded: 0, denominator: 2 });
   });
 
-  it('全員が公休なら出席率は出さない', () => {
+  it('公休は出席に数える', () => {
     const r = buildAttendanceReport({ ...input, activities: [act('a1', '2026-04-12')], attendances: [att('a1', 's1', 'excused')] });
+    expect(r.rows.find((x) => x.scout.id === 's1')!).toMatchObject({ attended: 1, denominator: 1, rate: 1 });
+  });
+
+  it('対象の活動がなければ出席率は出さない', () => {
+    const r = buildAttendanceReport({ ...input, activities: [], attendances: [] });
     expect(r.rows.find((x) => x.scout.id === 's1')!.rate).toBeNull();
   });
 
@@ -290,8 +297,10 @@ describe('Excel 出力', () => {
     expect(sheets[0].rows.flat()).toEqual(expect.arrayContaining([expect.stringContaining('未送信の変更が 2 件')]));
 
     const att = sheets[1].rows;
-    expect(att[0]).toEqual(['組', '氏名', 'ふりがな', '4/12', '6/1', '出席', '遅刻', '早退', '欠席', '公休', '未入力', '出席率']);
-    expect(att[2]).toEqual(['1組', '氏名s1', 'あ', '○', '遅', 1, 1, 0, 0, 0, 0, '100%']);
+    expect(att[0]).toEqual(['組', '氏名', 'ふりがな', '4/12', '6/1', '出席', '欠席', '遅刻', '早退', '公休', '未入力', '出席率']);
+    expect(att[2]).toEqual(['1組', '氏名s1', 'あ', '○', '遅', 1, 0, 1, 0, 0, 0, '100%']);
+    const footer = att.findIndex((row) => row[1] === '出席人数');
+    expect(att[footer + 1].slice(0, 3)).toEqual(['', '出席率', '']);
     expect(att[3].slice(3, 5)).toEqual(['', '']); // s3：未入力
 
     const usagi = sheets[3].rows;
