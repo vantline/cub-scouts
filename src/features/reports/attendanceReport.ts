@@ -3,20 +3,25 @@
  */
 import type { Activity, Attendance, Den, Enrollment, Scout } from '../../db/db';
 import { ATTENDANCE_STATUSES, ATTENDED_STATUSES, normalizeStatus, type AttendanceStatus } from '../attendance/roster';
+import { isOnRoster } from '../scouts/eligibility';
 import { clampPeriod, reportScouts, type ReportFilter } from './scope';
+
+/** 入隊前・休隊／退団後で、その活動の対象でなかった（出欠も入っていない）セル */
+export const OUTSIDE = 'outside' as const;
+export type AttendanceCell = AttendanceStatus | null | typeof OUTSIDE;
 
 export type AttendanceReportRow = {
   scout: Scout;
   den: Den | null;
-  /** 活動 id → 出欠（未入力は null） */
-  cells: Map<string, AttendanceStatus | null>;
+  /** 活動 id → 出欠（未入力は null、対象外は OUTSIDE） */
+  cells: Map<string, AttendanceCell>;
   /** 状態ごとの数 */
   counts: Record<AttendanceStatus, number>;
   /** 出席に数える数（出席・遅刻・早退） */
   attended: number;
   /** 未入力の数 */
   unrecorded: number;
-  /** 出席率の分母（活動の数 − 公休） */
+  /** 出席率の分母（対象だった活動の数 − 公休） */
   denominator: number;
   /** 出席率 = (出席・遅刻・早退) ÷ (活動の数 − 公休)。分母が0なら null */
   rate: number | null;
@@ -47,6 +52,7 @@ export type AttendanceReportInput = ReportFilter & {
  * - 行：reportScouts（その年度に名簿に入る人。組で絞り込める）
  * - 列：年度内（さらに期間内）の活動を日付順。活動はすべて隊の全員が対象
  * - 出席率：遅刻・早退も出席に数える。公休はその活動を分母から除く。未入力は出席に数えない（分母には入る）
+ * - 入隊前・休隊／退団後の活動は、出欠が入っていなければ対象外（OUTSIDE）にして分母から除く
  */
 export function buildAttendanceReport(input: AttendanceReportInput): AttendanceReport {
   const [from, to] = clampPeriod(input.yearStart, input.yearEnd, input.from, input.to);
@@ -64,11 +70,17 @@ export function buildAttendanceReport(input: AttendanceReportInput): AttendanceR
   const { rows: scouts, missingBirthDate } = reportScouts(input, { ...input, yearRange: [input.yearStart, input.yearEnd] });
   const attendedByActivity = new Map(activities.map((a) => [a.id, 0]));
   const rows = scouts.map(({ scout, den }): AttendanceReportRow => {
-    const cells = new Map<string, AttendanceStatus | null>();
+    const cells = new Map<string, AttendanceCell>();
     const counts = Object.fromEntries(ATTENDANCE_STATUSES.map((s) => [s, 0])) as Record<AttendanceStatus, number>;
     let unrecorded = 0;
+    let outside = 0;
     for (const a of activities) {
       const status = statusOf.get(`${a.id}:${scout.id}`) ?? null;
+      if (status === null && !isOnRoster(scout, input.fiscalYear, a.held_on, a.held_on)) {
+        cells.set(a.id, OUTSIDE);
+        outside++;
+        continue;
+      }
       cells.set(a.id, status);
       if (status === null) {
         unrecorded++;
@@ -78,7 +90,7 @@ export function buildAttendanceReport(input: AttendanceReportInput): AttendanceR
       if (ATTENDED_STATUSES.has(status)) attendedByActivity.set(a.id, (attendedByActivity.get(a.id) ?? 0) + 1);
     }
     const attended = counts.present + counts.late + counts.early_leave;
-    const denominator = activities.length - counts.excused;
+    const denominator = activities.length - outside - counts.excused;
     return { scout, den, cells, counts, attended, unrecorded, denominator, rate: denominator === 0 ? null : attended / denominator };
   });
   return { activities, rows, attendedByActivity, missingBirthDate };

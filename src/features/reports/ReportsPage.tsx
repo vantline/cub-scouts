@@ -11,7 +11,7 @@ import { ATTENDANCE_LABELS, type AttendanceStatus } from '../attendance/roster';
 import { displayNo, itemLabel, pathOf, type TreeNode } from '../curriculum/tree';
 import { useFiscalYear } from '../fiscalYear/useFiscalYear';
 import { useMyMember } from '../members/useMyMember';
-import { ATTENDANCE_MARKS, buildAttendanceReport, formatRate, type AttendanceReport } from './attendanceReport';
+import { ATTENDANCE_MARKS, buildAttendanceReport, formatRate, OUTSIDE, type AttendanceReport } from './attendanceReport';
 import { buildCurriculumReport, type CurriculumColumn, type CurriculumReport, type CurriculumSection } from './curriculumReport';
 import { clampPeriod, type ReportFilter } from './scope';
 import { buildCommendationReport, type CommendationReport } from './commendationReport';
@@ -269,6 +269,13 @@ function AttendanceMatrix({ report }: { report: AttendanceReport }) {
               <NameCell name={row.scout.name} kana={row.scout.name_kana} den={row.den?.name ?? null} />
               {report.activities.map((a) => {
                 const s = row.cells.get(a.id);
+                if (s === OUTSIDE) {
+                  return (
+                    <td key={a.id} className={`${td} bg-gray-50 text-gray-300`} title="対象外（入隊前・休隊／退団後）">
+                      ―
+                    </td>
+                  );
+                }
                 return (
                   <td key={a.id} className={td} title={s ? ATTENDANCE_LABELS[s] : undefined}>
                     {s && <span className={MARK_STYLE[s]}>{ATTENDANCE_MARKS[s]}</span>}
@@ -298,7 +305,7 @@ function AttendanceMatrix({ report }: { report: AttendanceReport }) {
         </tfoot>
       </MatrixFrame>
       <p className="text-xs text-gray-500">
-        {COUNT_COLUMNS.map((k) => `${ATTENDANCE_MARKS[k]} ${ATTENDANCE_LABELS[k]}`).join('　')}　空欄 未入力。出席率は（出席・遅刻・早退）÷（活動の数 − 公休）。出席人数は遅刻・早退を含む
+        {COUNT_COLUMNS.map((k) => `${ATTENDANCE_MARKS[k]} ${ATTENDANCE_LABELS[k]}`).join('　')}　空欄 未入力　― 対象外（入隊前・休隊／退団後）。出席率は（出席・遅刻・早退）÷（対象だった活動の数 − 公休）。出席人数は遅刻・早退を含む
       </p>
     </>
   );

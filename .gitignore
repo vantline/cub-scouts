@@ -9,3 +9,6 @@ supabase/.temp
 supabase/.branches
 *.tsbuildinfo
 .wrangler
+
+# 本物の名簿など個人情報（コミットしない）
+/private/

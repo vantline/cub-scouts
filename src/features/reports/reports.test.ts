@@ -81,6 +81,24 @@ describe('buildAttendanceReport', () => {
     expect(s2.rate).toBeCloseTo(1 / 3);
   });
 
+  it('入隊前・退団後の活動は、出欠がなければ対象外にして分母から除く', () => {
+    const r = buildAttendanceReport({
+      ...input,
+      scouts: [
+        scout('j', 'か', { birth_date: '2017-06-01', joined_on: '2026-05-10' }), // a1 の後に入隊
+        scout('l', 'き', { birth_date: '2017-06-01', status: 'left', left_on: '2026-05-10' }), // a3 の前に退団
+      ],
+      attendances: [att('a2', 'j', 'present'), att('a1', 'l', 'present'), att('a3', 'l', 'absent')],
+    });
+    const j = r.rows.find((x) => x.scout.id === 'j')!;
+    expect([...j.cells]).toEqual([['a1', 'outside'], ['a2', 'present'], ['a3', null]]);
+    expect(j).toMatchObject({ attended: 1, unrecorded: 1, denominator: 2 });
+    // 退団後でも出欠が入っていれば、その記録を数える
+    const l = r.rows.find((x) => x.scout.id === 'l')!;
+    expect([...l.cells]).toEqual([['a1', 'present'], ['a2', 'outside'], ['a3', 'absent']]);
+    expect(l).toMatchObject({ attended: 1, unrecorded: 0, denominator: 2 });
+  });
+
   it('全員が公休なら出席率は出さない', () => {
     const r = buildAttendanceReport({ ...input, activities: [act('a1', '2026-04-12')], attendances: [att('a1', 's1', 'excused')] });
     expect(r.rows.find((x) => x.scout.id === 's1')!.rate).toBeNull();

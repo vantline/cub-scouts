@@ -7,7 +7,7 @@ import type { Award, Commendation, Completion, Member, Scout } from '../../db/db
 import { activityKindLabel } from '../activities/labels';
 import { ATTENDANCE_LABELS } from '../attendance/roster';
 import { BOOK_TYPE_LABELS, itemLabel, pathOf } from '../curriculum/tree';
-import { ATTENDANCE_MARKS, formatRate, type AttendanceReport } from './attendanceReport';
+import { ATTENDANCE_MARKS, formatRate, OUTSIDE, type AttendanceReport } from './attendanceReport';
 import type { CurriculumReport, CurriculumSection } from './curriculumReport';
 import type { CommendationReport } from './commendationReport';
 import { COMMENDATION_KIND_LABELS, summarizeTitles } from '../commendations/commendations';
@@ -99,7 +99,7 @@ function attendanceSheet(r: AttendanceReport): Sheet {
     row.scout.name_kana,
     ...r.activities.map((a) => {
       const s = row.cells.get(a.id);
-      return s ? ATTENDANCE_MARKS[s] : '';
+      return s === OUTSIDE ? '―' : s ? ATTENDANCE_MARKS[s] : '';
     }),
     ...ATTENDANCE_COLUMNS.map((s) => row.counts[s]),
     row.unrecorded,
@@ -108,8 +108,8 @@ function attendanceSheet(r: AttendanceReport): Sheet {
   const footer: Cell[] = ['', '出席人数', '', ...r.activities.map((a) => r.attendedByActivity.get(a.id) ?? 0), ...totals.map(() => '')];
   const legend: Cell[] = [
     '',
-    [...ATTENDANCE_COLUMNS.map((s) => `${ATTENDANCE_MARKS[s]}=${ATTENDANCE_LABELS[s]}`), '空欄=未入力'].join('　') +
-      '。出席率＝(出席・遅刻・早退)÷(活動の数−公休)。出席人数は遅刻・早退を含む',
+    [...ATTENDANCE_COLUMNS.map((s) => `${ATTENDANCE_MARKS[s]}=${ATTENDANCE_LABELS[s]}`), '空欄=未入力', '―=対象外（入隊前・休隊／退団後）'].join('　') +
+      '。出席率＝(出席・遅刻・早退)÷(対象だった活動の数−公休)。出席人数は遅刻・早退を含む',
   ];
   return {
     name: '出欠表',
