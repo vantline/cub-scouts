@@ -17,7 +17,7 @@ export function CurriculumHomePage() {
   const empty = result.groups.length === 0;
   return (
     <div className="space-y-3">
-      <h1 className="text-xl font-bold">ブック履修</h1>
+      <h1 className="text-xl font-bold">ブックの記録</h1>
       {result.usedFallback && !empty && (
         <Notice tone="warn">{fiscalYear}年度の組・所属が登録されていないため、在籍中の全員を表示しています。</Notice>
       )}
@@ -30,7 +30,7 @@ export function CurriculumHomePage() {
         }
         const rows = [...RANK_ORDER, null].filter((r) => byRank.has(r));
         return (
-          <section key={g.den?.id ?? 'none'} className="rounded-xl border border-gray-200 bg-white p-3">
+          <section key={g.den?.id ?? 'none'} className="rounded-2xl border border-gray-200 bg-white p-3">
             <h2 className="mb-2 font-bold">{g.den?.name ?? '組未設定'}</h2>
             <dl className="space-y-2">
               {rows.map((rank) => (
@@ -41,7 +41,7 @@ export function CurriculumHomePage() {
                       <Link
                         key={s.id}
                         to={`/curriculum/scouts/${s.id}`}
-                        className="min-h-10 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium active:bg-gray-100"
+                        className="min-h-10 rounded-full border border-brand-200 bg-brand-50 px-4 py-2 text-sm font-medium text-brand-900 active:bg-brand-100"
                       >
                         {s.name}
                       </Link>

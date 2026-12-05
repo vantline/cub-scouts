@@ -42,7 +42,7 @@ export function LoginPage() {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 p-4">
-      <h1 className="text-center text-2xl font-bold text-blue-900">カブ隊 管理</h1>
+      <h1 className="text-center text-2xl font-bold text-brand-900">カブ隊 管理</h1>
       <Card>
         <form className="space-y-4" onSubmit={submit} noValidate>
           <Field label="メールアドレス">

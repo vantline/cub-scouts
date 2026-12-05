@@ -13,7 +13,7 @@ export function backLinkFor(pathname: string): BackLink | null {
   // 活動の編集は、その活動の出欠画面から開く
   const edit = /^\/activities\/([^/]+)\/edit$/.exec(path);
   if (edit) return { to: `/activities/${edit[1]}/attendance`, label: '出欠' };
-  if (/^\/curriculum\/scouts\/[^/]+$/.test(path)) return { to: '/curriculum', label: 'ブック履修' };
+  if (/^\/curriculum\/scouts\/[^/]+$/.test(path)) return { to: '/curriculum', label: 'ブックの記録' };
   if (path === '/password') return { to: '/sync', label: '同期' };
 
   // /sync /reports /curriculum /activities/new /activities/:id/attendance など

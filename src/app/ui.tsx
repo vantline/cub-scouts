@@ -4,8 +4,8 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAt
 type Variant = 'primary' | 'secondary' | 'danger';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-blue-800 text-white hover:bg-blue-900 disabled:bg-blue-300',
-  secondary: 'bg-white text-gray-800 border border-gray-300 hover:bg-gray-50 disabled:text-gray-400',
+  primary: 'bg-brand-700 text-white hover:bg-brand-800 active:bg-brand-900 disabled:bg-brand-300',
+  secondary: 'bg-white text-brand-800 border border-gray-300 hover:bg-gray-50 active:bg-gray-100 disabled:text-gray-400',
   danger: 'bg-white text-red-700 border border-red-300 hover:bg-red-50 disabled:text-red-300',
 };
 
@@ -17,7 +17,7 @@ export function Button({
   return (
     <button
       type="button"
-      className={`min-h-11 rounded-lg px-4 py-2 font-medium disabled:cursor-not-allowed ${VARIANTS[variant]} ${className}`}
+      className={`min-h-11 rounded-xl px-4 py-2 font-medium disabled:cursor-not-allowed ${VARIANTS[variant]} ${className}`}
       {...props}
     />
   );
@@ -34,7 +34,7 @@ export function Field({ label, error, children }: { label: string; error?: strin
 }
 
 const inputClass =
-  'block w-full min-h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-base focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-200';
+  'block w-full min-h-11 rounded-xl border border-gray-300 bg-white px-3 py-2 text-base focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-200';
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={inputClass} {...props} />;
@@ -49,16 +49,16 @@ export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
 }
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <section className={`rounded-xl border border-gray-200 bg-white p-4 ${className}`}>{children}</section>;
+  return <section className={`rounded-2xl border border-gray-200 bg-white p-4 ${className}`}>{children}</section>;
 }
 
 export function Notice({ tone = 'info', children }: { tone?: 'info' | 'warn' | 'error'; children: ReactNode }) {
   const color = {
-    info: 'bg-blue-50 text-blue-900 border-blue-200',
+    info: 'bg-brand-50 text-brand-900 border-brand-200',
     warn: 'bg-amber-50 text-amber-900 border-amber-200',
     error: 'bg-red-50 text-red-900 border-red-200',
   }[tone];
-  return <div className={`rounded-lg border px-3 py-2 text-sm ${color}`}>{children}</div>;
+  return <div className={`rounded-xl border px-3 py-2 text-sm ${color}`}>{children}</div>;
 }
 
 /** タブ風の切り替え（2〜4択） */

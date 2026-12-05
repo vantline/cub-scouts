@@ -1,1 +1,41 @@
 @import "tailwindcss";
+
+/*
+ * 配色：フォレスト（2026-12 デザイン見直しの B 案）
+ * - brand：深い緑。主ボタン・リンク・機能のタイル・選択中の状態
+ * - gray：クリーム寄りの温かい中間色に置き換える（ページの地はクリーム、カードは白）
+ * - bark：土の色。活動の種別などの小さなラベル
+ * 出欠・完了などの状態色（green / amber / red など）は Tailwind の標準のまま使う
+ */
+@theme {
+  --color-brand-50: #eef5e9;
+  --color-brand-100: #e3efd9;
+  --color-brand-200: #c5ddb4;
+  --color-brand-300: #9dc287;
+  --color-brand-400: #6e9e5c;
+  --color-brand-500: #4c7d45;
+  --color-brand-600: #3b6b40;
+  --color-brand-700: #2f5d3a;
+  --color-brand-800: #244a2e;
+  --color-brand-900: #1f3a2b;
+
+  --color-gray-50: #faf7ee;
+  --color-gray-100: #f1ecdc;
+  --color-gray-200: #e6dfc8;
+  --color-gray-300: #cfc6a8;
+  --color-gray-400: #a89f86;
+  --color-gray-500: #7a705a;
+  --color-gray-600: #645b48;
+  --color-gray-700: #4d4637;
+  --color-gray-800: #36312a;
+  --color-gray-900: #24211c;
+  --color-gray-950: #15130f;
+
+  --color-bark-100: #f3ead6;
+  --color-bark-700: #8a6a2f;
+  --color-bark-900: #5a4520;
+}
+
+body {
+  @apply bg-gray-50 text-gray-900;
+}

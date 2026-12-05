@@ -83,7 +83,7 @@ export function ReportsPage() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <h1 className="text-xl font-bold">照会・Excel出力</h1>
+        <h1 className="text-xl font-bold">一覧・Excel出力</h1>
         <ExcelButton
           data={data}
           reports={reports}
@@ -417,7 +417,7 @@ function AwardBadge({ award }: { award: { completed_on: string | null; awarded_o
   if (!label) return null;
   const date = award.awarded_on ?? award.completed_on!;
   return (
-    <span className="mt-0.5 block rounded bg-blue-800 px-1 text-xs text-white" title={`${label} ${formatDateJa(date)}`}>
+    <span className="mt-0.5 block rounded bg-brand-700 px-1 text-xs text-white" title={`${label} ${formatDateJa(date)}`}>
       {label}
     </span>
   );

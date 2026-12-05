@@ -22,8 +22,8 @@ export default defineConfig({
         lang: 'ja',
         start_url: '/',
         display: 'standalone',
-        theme_color: '#1e3a8a',
-        background_color: '#ffffff',
+        theme_color: '#faf7ee',
+        background_color: '#faf7ee',
         // Android の「インストール」には 192px と 512px のアイコンが必須（無いと「インストールできません」になる）。
         // 画像は public/icon.svg から `npm run icons` で生成する
         icons: [

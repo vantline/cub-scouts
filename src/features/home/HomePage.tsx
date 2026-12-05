@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Activity } from '../../db/db';
-import { fiscalYearOf, fiscalYearRange, formatDateJa, todayLocal } from '../../lib/dates';
+import { fiscalYearOf, fiscalYearRange, todayLocal } from '../../lib/dates';
 import { useSyncStatus } from '../../sync';
-import { Button, Card, Notice, Select } from '../../app/ui';
+import { Card, Notice } from '../../app/ui';
 import { useFiscalYear } from '../fiscalYear/useFiscalYear';
 import { activityKindLabel } from '../activities/labels';
 import { useMyMember } from '../members/useMyMember';
@@ -63,96 +63,154 @@ function ActivityList({ troopId, troopName }: { troopId: string; troopName: stri
   const upcoming = inYear.filter((a) => a.held_on >= today).sort((a, b) => a.held_on.localeCompare(b.held_on));
   const past = inYear.filter((a) => a.held_on < today).sort((a, b) => b.held_on.localeCompare(a.held_on));
 
+  const yearOptions = [...years].sort((a, b) => b - a);
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <InstallGuide />
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-lg font-bold">{troopName || '活動'}</h1>
-        <Link to="/activities/new" className="min-h-11 rounded-lg bg-blue-800 px-4 py-2 font-medium text-white">
-          ＋ 活動を登録
-        </Link>
-      </div>
-      <div className="flex items-center gap-2">
-        <label htmlFor="fiscal-year" className="shrink-0 text-sm font-medium text-gray-700">
-          年度
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="min-w-0 truncate text-xl font-bold text-brand-900">{troopName || '活動'}</h1>
+        <label className="relative shrink-0">
+          <span className="sr-only">表示する年度</span>
+          <select
+            value={fiscalYear}
+            onChange={(e) => setFiscalYear(Number(e.target.value))}
+            className="min-h-10 appearance-none rounded-full border border-gray-300 bg-white py-1.5 pl-4 pr-8 font-medium text-brand-700 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-200"
+          >
+            {yearOptions.map((y) => (
+              <option key={y} value={y}>
+                {y}年度{y === currentYear ? '（今年度）' : ''}
+              </option>
+            ))}
+          </select>
+          <span aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-brand-700">
+            ▼
+          </span>
         </label>
-        <div className="w-36">
-          <Select id="fiscal-year" value={fiscalYear} onChange={(e) => setFiscalYear(Number(e.target.value))}>
-            {[...years]
-              .sort((a, b) => b - a)
-              .map((y) => (
-                <option key={y} value={y}>
-                  {y}年度{y === currentYear ? '（今年度）' : ''}
-                </option>
-              ))}
-          </Select>
-        </div>
-        {!isCurrent && (
-          <Button variant="secondary" className="shrink-0 text-sm" onClick={() => setFiscalYear(currentYear)}>
-            今年度に戻す
-          </Button>
-        )}
       </div>
       {!isCurrent && (
         <Notice tone="warn">
-          {fiscalYear}年度を表示しています。ブック履修と照会も{fiscalYear}年度の組・年次で表示します。
+          {fiscalYear}年度を表示しています。ブックの記録と一覧も{fiscalYear}年度の組・年次になります。
+          <button type="button" className="ml-1 font-medium underline" onClick={() => setFiscalYear(currentYear)}>
+            今年度に戻す
+          </button>
         </Notice>
       )}
-      <div className="grid gap-2 sm:grid-cols-2">
-        {[
-          ['/curriculum', 'ブック履修（カブブック・チャレンジ章）'],
-          ['/reports', '照会・Excel出力（出欠・履修状況）'],
-        ].map(([to, label]) => (
-          <Link
-            key={to}
-            to={to}
-            className="flex min-h-12 items-center justify-between rounded-xl border border-gray-200 bg-white px-4 py-2 font-medium active:bg-gray-50"
-          >
-            <span>{label}</span>
-            <span aria-hidden className="text-gray-400">
-              ›
-            </span>
-          </Link>
-        ))}
-      </div>
-      {upcoming.length > 0 || isCurrent ? (
-        <Section title="今日・これから" activities={upcoming} today={today} empty="予定されている活動はありません" />
-      ) : null}
+
+      <section className="space-y-2">
+        <h2 className="text-sm font-bold text-gray-500">記録・確認</h2>
+        <div className="grid grid-cols-2 gap-3">
+          <MenuTile to="/curriculum" icon={<BookIcon />} label="ブックの記録" sub="カブブック・チャレンジ章" />
+          <MenuTile to="/reports" icon={<TableIcon />} label="一覧・Excel" sub="出欠・履修の状況" />
+        </div>
+      </section>
+
       <Section
-        title={isCurrent ? '最近の活動' : `${fiscalYear}年度の活動`}
-        activities={isCurrent ? past.slice(0, PAST_LIMIT) : past}
+        title={isCurrent ? '活動の予定' : `${fiscalYear}年度の活動`}
+        action={
+          <Link
+            to="/activities/new"
+            className="inline-flex min-h-10 items-center rounded-full border border-brand-700 bg-white px-4 font-medium text-brand-700 active:bg-brand-50"
+          >
+            ＋ 活動を追加
+          </Link>
+        }
+        activities={isCurrent ? upcoming : [...past].reverse().concat(upcoming)}
         today={today}
-        empty={upcoming.length > 0 ? 'まだ実施した活動はありません' : 'この年度の活動はありません'}
+        empty={isCurrent ? '予定されている活動はありません' : 'この年度の活動はありません'}
       />
+      {isCurrent && <Section title="これまでの活動" activities={past.slice(0, PAST_LIMIT)} today={today} empty="まだ活動がありません" />}
     </div>
   );
 }
 
-function Section(props: { title: string; activities: Activity[]; today: string; empty: string }) {
+/** 機能の入口（活動の一覧と見分けがつくよう、塗りのタイルにする） */
+function MenuTile({ to, icon, label, sub }: { to: string; icon: ReactNode; label: string; sub: string }) {
+  return (
+    <Link
+      to={to}
+      className="flex min-h-24 flex-col justify-between gap-2 rounded-2xl bg-brand-700 p-3 text-white active:bg-brand-800"
+    >
+      <span className="text-brand-100">{icon}</span>
+      <span>
+        <span className="block font-bold">{label}</span>
+        <span className="block text-xs text-brand-100">{sub}</span>
+      </span>
+    </Link>
+  );
+}
+
+const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
+
+/** 日付ブロック用：'2026-12-06' → { md: '12/6', wd: '日', year: 2026 } */
+function dateParts(date: string) {
+  const [y, m, d] = date.split('-').map(Number);
+  return { year: y, md: `${m}/${d}`, wd: WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] };
+}
+
+function Section(props: { title: string; action?: ReactNode; activities: Activity[]; today: string; empty: string }) {
+  const thisYear = Number(props.today.slice(0, 4));
   return (
     <section className="space-y-2">
-      <h2 className="text-sm font-bold text-gray-600">{props.title}</h2>
+      <div className="flex min-h-10 items-center justify-between gap-2">
+        <h2 className="text-sm font-bold text-gray-500">{props.title}</h2>
+        {props.action}
+      </div>
       {props.activities.length === 0 ? (
-        <p className="text-sm text-gray-500">{props.empty}</p>
+        <p className="rounded-xl border border-dashed border-gray-300 px-3 py-4 text-center text-sm text-gray-500">{props.empty}</p>
       ) : (
         <ul className="space-y-2">
-          {props.activities.map((a) => (
-            <li key={a.id}>
-              <Link to={`/activities/${a.id}/attendance`} className="block rounded-xl border border-gray-200 bg-white p-3 active:bg-gray-50">
-                <div className="flex items-baseline gap-2">
-                  <span className={`font-bold ${a.held_on === props.today ? 'text-blue-800' : ''}`}>
-                    {formatDateJa(a.held_on, props.today)}
+          {props.activities.map((a) => {
+            const { year, md, wd } = dateParts(a.held_on);
+            const isToday = a.held_on === props.today;
+            const isPast = a.held_on < props.today;
+            return (
+              <li key={a.id}>
+                <Link
+                  to={`/activities/${a.id}/attendance`}
+                  className={`flex items-stretch gap-3 rounded-xl border bg-white p-2.5 active:bg-gray-50 ${isToday ? 'border-brand-600' : 'border-gray-200'}`}
+                >
+                  <span
+                    className={`flex w-14 shrink-0 flex-col items-center justify-center rounded-lg py-1 leading-tight ${
+                      isToday ? 'bg-brand-700 text-white' : isPast ? 'bg-gray-100 text-gray-600' : 'bg-brand-100 text-brand-800'
+                    }`}
+                  >
+                    {year !== thisYear && <span className="text-[10px]">{year}</span>}
+                    <span className="font-bold">{md}</span>
+                    <span className="text-xs">{isToday ? '今日' : wd}</span>
                   </span>
-                  <span className="rounded bg-gray-100 px-1.5 text-xs text-gray-700">{activityKindLabel(a.kind)}</span>
-                </div>
-                <div className="mt-1">{a.title}</div>
-                {a.place && <div className="text-sm text-gray-500">{a.place}</div>}
-              </Link>
-            </li>
-          ))}
+                  <span className="min-w-0 flex-1 py-0.5">
+                    <span className="inline-block rounded bg-bark-100 px-1.5 text-xs text-bark-900">{activityKindLabel(a.kind)}</span>
+                    <span className="mt-0.5 block font-medium">{a.title}</span>
+                    {a.place && <span className="block truncate text-sm text-gray-500">{a.place}</span>}
+                  </span>
+                  <span aria-hidden className="self-center text-gray-400">
+                    ›
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
+  );
+}
+
+function BookIcon() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" />
+      <path d="M4 21V5M8 7h7M8 11h5" />
+    </svg>
+  );
+}
+
+function TableIcon() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 10h18M3 15h18M9 4v16" />
+    </svg>
   );
 }
 

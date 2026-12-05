@@ -29,10 +29,10 @@ function SignedInLayout({ forcedPassword }: { forcedPassword: boolean }) {
 
   return (
     <div className="min-h-dvh bg-gray-50 pb-[env(safe-area-inset-bottom)]">
-      <header className="sticky top-0 z-10 border-b border-gray-200 bg-white/95 backdrop-blur">
+      <header className="sticky top-0 z-10 border-b border-gray-200 bg-gray-50/95 backdrop-blur">
         <div className={`mx-auto flex ${width} items-center justify-between gap-2 px-4 py-2`}>
           <div className="flex items-center gap-2">
-            <Link to="/" className="text-lg font-bold text-blue-900">
+            <Link to="/" className="text-lg font-bold text-brand-900">
               カブ隊 管理
             </Link>
             <YearBadge />
@@ -44,7 +44,7 @@ function SignedInLayout({ forcedPassword }: { forcedPassword: boolean }) {
         {back && (
           <Link
             to={back.to}
-            className="-ml-2 -mt-2 mb-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 font-medium text-blue-800 active:bg-blue-50"
+            className="-ml-2 -mt-2 mb-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 font-medium text-brand-700 active:bg-brand-50"
           >
             <span aria-hidden>‹</span>
             {back.label}に戻る
@@ -82,7 +82,7 @@ function SyncBadge() {
     tone = 'bg-gray-200 text-gray-800';
   } else if (s.phase === 'syncing') {
     label = '同期中…';
-    tone = 'bg-blue-100 text-blue-800';
+    tone = 'bg-brand-100 text-brand-800';
   } else if (s.pending > 0) {
     label = `未送信 ${s.pending}`;
     tone = 'bg-amber-100 text-amber-900';

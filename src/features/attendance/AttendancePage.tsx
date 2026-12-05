@@ -103,7 +103,7 @@ function AttendanceSheet({ activity, startMonth }: { activity: Activity; startMo
           </div>
           <h1 className="text-xl font-bold">{activity.title}</h1>
         </div>
-        <Link to={`/activities/${activity.id}/edit`} className="shrink-0 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm">
+        <Link to={`/activities/${activity.id}/edit`} className="inline-flex min-h-10 shrink-0 items-center rounded-full border border-brand-700 bg-white px-4 text-sm font-medium text-brand-700 active:bg-brand-50">
           編集
         </Link>
       </div>

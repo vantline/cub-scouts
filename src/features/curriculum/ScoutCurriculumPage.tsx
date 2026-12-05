@@ -128,7 +128,7 @@ function CubbookRank({ root, award, ctx }: { root: TreeNode | undefined; award: 
       </div>
       <AwardEditor key={award?.id ?? 'new'} root={root} scout={ctx.scout} award={award} />
       {root.children.map((cat) => (
-        <section key={cat.item.id} className="space-y-2 rounded-xl border border-gray-200 bg-white p-2">
+        <section key={cat.item.id} className="space-y-2 rounded-2xl border border-gray-200 bg-white p-2">
           <h3 className="px-1 font-bold">{itemLabel(cat.item)}</h3>
           {cat.children.map((subject) => {
             const sp = countProgress(subject, ctx.done);
@@ -160,7 +160,7 @@ function CubbookRank({ root, award, ctx }: { root: TreeNode | undefined; award: 
 function ChallengeCategory({ category, ctx }: { category: TreeNode; ctx: Ctx }) {
   const p = countProgress(category, ctx.done);
   return (
-    <section className="space-y-1 rounded-xl border border-gray-200 bg-white p-2">
+    <section className="space-y-1 rounded-2xl border border-gray-200 bg-white p-2">
       <div className="flex items-baseline justify-between px-1">
         <h2 className="font-bold">{itemLabel(category.item)}</h2>
         <span className="text-xs text-gray-600">
