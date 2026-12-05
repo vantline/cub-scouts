@@ -33,7 +33,7 @@ function SignedInLayout({ forcedPassword }: { forcedPassword: boolean }) {
         <div className={`mx-auto flex ${width} items-center justify-between gap-2 px-4 py-2`}>
           <div className="flex items-center gap-2">
             <Link to="/" className="text-lg font-bold text-brand-900">
-              カブ隊 管理
+              カブ隊管理アプリ
             </Link>
             <YearBadge />
           </div>

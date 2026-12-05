@@ -17,7 +17,7 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png', 'icon.svg'],
       manifest: {
-        name: 'カブ隊 管理',
+        name: 'カブ隊管理アプリ',
         short_name: 'カブ隊',
         lang: 'ja',
         start_url: '/',

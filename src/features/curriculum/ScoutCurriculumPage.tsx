@@ -22,7 +22,10 @@ import {
   type BookType,
   type Rank,
   type TreeNode,
+  unitsOf,
 } from './tree';
+import { monthlyCumulative } from './progressSeries';
+import { ProgressChart } from './ProgressChart';
 import { useCurriculumItems } from './useCurriculumData';
 
 type Ctx = {
@@ -88,6 +91,7 @@ export function ScoutCurriculumPage() {
         options={(Object.keys(BOOK_TYPE_LABELS) as BookType[]).map((b) => [b, BOOK_TYPE_LABELS[b]])}
         onChange={(b) => setParam('book', b)}
       />
+      <BookProgressChart book={book} units={book === 'cubbook' ? rankUnits(forest, rank) : forest.flatMap(unitsOf)} ctx={ctx} rank={rank} />
       <div className="sticky top-[49px] z-[5] -mx-4 border-b border-gray-200 bg-gray-50/95 px-4 py-2 backdrop-blur">
         <Field label={book === 'cubbook' ? '完了日（これから付ける完了に使う）' : '取得日（これから付ける取得に使う）'}>
           <Input type="date" value={date} max={todayLocal()} onChange={(e) => e.target.value && setDate(e.target.value)} />
@@ -113,6 +117,42 @@ export function ScoutCurriculumPage() {
         forest.map((cat) => <ChallengeCategory key={cat.item.id} category={cat} ctx={ctx} />)
       )}
     </div>
+  );
+}
+
+function rankUnits(forest: TreeNode[], rank: Rank): TreeNode[] {
+  const root = rankRoot(forest, rank);
+  return root ? unitsOf(root) : [];
+}
+
+/**
+ * 進捗グラフ。カブブックは表示中の年次の細目の完了数、チャレンジ章は取得した章の数を、月末ごとの累計で出す。
+ * どちらも年度より前の完了・取得から積み上げる（チャレンジ章は前年度までの取得数が年度初めの値になる）。縦軸の上限はマスタの総数で固定する。
+ */
+function BookProgressChart({ book, units, ctx, rank }: { book: BookType; units: TreeNode[]; ctx: Ctx; rank: Rank }) {
+  if (units.length === 0) return null;
+  const dates = units.flatMap((u) => ctx.byItem.get(u.item.id)?.completed_on ?? []);
+  const cubbook = book === 'cubbook';
+  const { start, points, before } = monthlyCumulative(dates, {
+    fiscalYear: ctx.fiscalYear,
+    startMonth: ctx.startMonth,
+    today: todayLocal(),
+    includeBefore: true,
+  });
+  if (cubbook) {
+    return (
+      <ProgressChart title={`${RANK_LABELS[rank]}の細目の完了数`} note={`全${units.length}細目`} start={start} points={points} max={units.length} unit="細目" />
+    );
+  }
+  return (
+    <ProgressChart
+      title="チャレンジ章の取得数（累計）"
+      note={`全${units.length}章${before > 0 ? `・前年度までに${before}章` : ''}`}
+      start={start}
+      points={points}
+      max={units.length}
+      unit="章"
+    />
   );
 }
 
