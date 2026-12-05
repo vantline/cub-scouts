@@ -290,3 +290,19 @@ describe('2026-12 サインの確認', () => {
     ).rejects.toThrow(/sign_checks_completion_id_key/);
   });
 });
+
+describe('2026-12 隊の設定', () => {
+  it('判定日数は既定 45 日。admin だけが変えられ、7〜180 日に限る', async () => {
+    expect((await db.query(`select stall_days from troops where id = $1`, [TROOP])).rows).toEqual([{ stall_days: 45 }]);
+    await asUser(db, admin, (tx) => tx.query(`update troops set stall_days = 30 where id = $1`, [TROOP]));
+    const after = await db.query<{ stall_days: number; updated_by: string }>(`select stall_days, updated_by from troops where id = $1`, [TROOP]);
+    expect(after.rows[0]).toEqual({ stall_days: 30, updated_by: ADMIN });
+
+    // admin でないリーダーの更新は RLS で 0 件になる
+    const res = await asUser(db, leader, (tx) => tx.query(`update troops set stall_days = 60 where id = $1`, [TROOP]));
+    expect(res.affectedRows).toBe(0);
+    await expect(asUser(db, admin, (tx) => tx.query(`update troops set stall_days = 3 where id = $1`, [TROOP]))).rejects.toThrow(
+      /troops_stall_days_check/,
+    );
+  });
+});

@@ -24,6 +24,8 @@ export type Database = {
         id: string;
         name: string;
         fiscal_year_start_month: number;
+        /** カブブックが進んでいないと判定する日数（2026-12 追加。それより前に取り込んだ端末の行には無い） */
+        stall_days?: number;
         server_updated_at: string;
         updated_by: string | null;
       }>;

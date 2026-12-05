@@ -14,6 +14,8 @@ import { ScoutListPage } from '../features/scouts/ScoutListPage';
 import { ScoutFormPage } from '../features/scouts/ScoutFormPage';
 import { DenAssignmentPage } from '../features/dens/DenAssignmentPage';
 import { MemberAdminPage } from '../features/members/MemberAdminPage';
+import { SettingsPage } from '../features/settings/SettingsPage';
+import { AboutPage } from '../features/about/AboutPage';
 import { RequireAuth } from './Layout';
 
 export function App() {
@@ -38,6 +40,8 @@ export function App() {
             <Route path="/admin/scouts/:id" element={<ScoutFormPage />} />
             <Route path="/admin/dens" element={<DenAssignmentPage />} />
             <Route path="/admin/members" element={<MemberAdminPage />} />
+            <Route path="/admin/settings" element={<SettingsPage />} />
+            <Route path="/about" element={<AboutPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

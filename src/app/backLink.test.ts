@@ -17,6 +17,8 @@ describe('backLinkFor', () => {
     expect(backLinkFor('/admin/scouts/new')).toEqual({ to: '/admin/scouts', label: 'スカウト一覧' });
     expect(backLinkFor('/admin/scouts/s1')).toEqual({ to: '/admin/scouts', label: 'スカウト一覧' });
     expect(backLinkFor('/admin/dens')).toEqual({ to: '/', label: 'ホーム' });
+    expect(backLinkFor('/admin/settings')).toEqual({ to: '/', label: 'ホーム' });
+    expect(backLinkFor('/about')).toEqual({ to: '/', label: 'ホーム' });
   });
 
   it('末尾のスラッシュがあっても同じ', () => {

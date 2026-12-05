@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Award, Completion, CurriculumItem } from '../../db/db';
-import { daysBetween, findStalledScouts, STALL_DAYS } from './stall';
+import { daysBetween, findStalledScouts, STALL_DAYS, stallDaysOf } from './stall';
 import type { Rank } from './tree';
 
 const item = (id: string, parent: string | null, level: number, code = id): CurriculumItem => ({
@@ -77,5 +77,28 @@ describe('findStalledScouts', () => {
 
   it('今日が選択中の年度に入っていなければ検知しない', () => {
     expect(run({ today: '2027-04-10' })).toBeUndefined();
+  });
+});
+
+describe('判定日数（隊の設定）', () => {
+  it('隊の stall_days を使い、無ければ既定の 45 日', () => {
+    expect(stallDaysOf({ stall_days: 30 })).toBe(30);
+    expect(stallDaysOf({})).toBe(STALL_DAYS);
+    expect(stallDaysOf(null)).toBe(STALL_DAYS);
+  });
+
+  it('days を渡すとその日数で判定する', () => {
+    const args = {
+      scouts: [{ id: 's', joined_on: null }],
+      rankByScout: new Map([['s', 'kuma' as const]]),
+      items,
+      completions: [done('s', 'K-1-1-1', '2026-11-06')],
+      awards: [],
+      fiscalYear: 2026,
+      startMonth: 4,
+      today: '2026-12-06',
+    };
+    expect(findStalledScouts(args).get('s')).toBeUndefined();
+    expect(findStalledScouts({ ...args, days: 30 }).get('s')?.days).toBe(30);
   });
 });

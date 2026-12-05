@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import type { Scout } from '../../db/db';
 import { Notice } from '../../app/ui';
 import { formatDateJa } from '../../lib/dates';
-import { STALL_DAYS, type Stall } from './stall';
+import type { Stall } from './stall';
 import { RANK_LABELS, RANKS, type Rank } from './tree';
 import { useStalledScouts } from './useCurriculumData';
 import { SignChecklistLink } from './SignChecklistPage';
@@ -14,10 +14,10 @@ const RANK_ORDER: readonly Rank[] = [...RANKS].reverse();
 /**
  * ブック履修の入口。今年度の組ごとに、年次（くま・しか・うさぎ）別にスカウトを並べる。
  * スカウトを選ぶと、そのスカウトの履修を記録する画面へ。
- * カブブックが STALL_DAYS 日以上進んでいない人には日数を出し、その人だけに絞り込める（URL の stalled=1。ホームの知らせから来る）。
+ * カブブックが判定日数（隊の設定）以上進んでいない人には日数を出し、その人だけに絞り込める（URL の stalled=1。ホームの知らせから来る）。
  */
 export function CurriculumHomePage() {
-  const { result, fiscalYear, loading, stalled, troopId } = useStalledScouts();
+  const { result, fiscalYear, loading, stalled, troopId, stallDays } = useStalledScouts();
   const [params, setParams] = useSearchParams();
   if (loading || !result || !stalled) return <p className="text-gray-500">読み込み中…</p>;
   const onlyStalled = params.get('stalled') === '1' && stalled.size > 0;
@@ -35,7 +35,7 @@ export function CurriculumHomePage() {
         <Notice tone="warn">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>
-              カブブックが{STALL_DAYS}日以上進んでいないスカウトが <strong>{stalled.size}人</strong> います。
+              カブブックが{stallDays}日以上進んでいないスカウトが <strong>{stalled.size}人</strong> います。
             </span>
             <button
               type="button"

@@ -2,7 +2,7 @@
  * カブブックが進んでいないスカウトの検知（docs/screens.md「ブックの記録」）。チャレンジ章は対象外。
  *
  * 基準日 = 今の年次の細目の最新の完了日・年度の初日・入隊日のうち一番遅い日。
- * 今日が基準日から STALL_DAYS 日以上たっていれば「進んでいない」。
+ * 今日が基準日から判定日数（隊の設定 troops.stall_days。既定 STALL_DAYS）以上たっていれば「進んでいない」。
  * 細目を全部終えた人・課程の修了を記録した人は対象外。
  */
 import type { Award, Completion, CurriculumItem, Scout } from '../../db/db';
@@ -10,6 +10,13 @@ import { fiscalYearRange } from '../../lib/dates';
 import { buildForest, rankRoot, unitsOf, type Rank } from './tree';
 
 export const STALL_DAYS = 45;
+export const STALL_DAYS_MIN = 7;
+export const STALL_DAYS_MAX = 180;
+
+/** 隊の判定日数（列を追加する前に取り込んだ端末の行には無いので、既定値にする） */
+export function stallDaysOf(troop: { stall_days?: number | null } | null | undefined): number {
+  return troop?.stall_days ?? STALL_DAYS;
+}
 
 export type Stall = {
   /** 基準日（最後に進んだ日。まだ完了がなければ年度の初日か入隊日） */

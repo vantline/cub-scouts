@@ -10,6 +10,7 @@ DDLの正本は `supabase/migrations/` にある。この文書はその概要�
 - `20261208000000_commendations.sql` … 表彰（commendations）
 - `20261209000000_member_admin.sql` … リーダー管理の DB 関数（`admin_list_members` / `admin_add_member` / `admin_update_member` / `admin_set_member_active` / `admin_set_temp_password`。security definer で、最初に呼んだ人がその隊の admin か確かめる。anon からは呼べない）と、有効な管理者を最低1人残すトリガー（`trg_keep_one_admin`）
 - `20261210000000_sign_checks.sql` … サインの確認（sign_checks）
+- `20261211000000_troop_settings.sql` … 隊の設定（`troops.stall_days`：カブブックが進んでいないと判定する日数。7〜180、既定45）
 
 トリガー・RLS・権限のテストは `supabase/tests/`（PGlite 上で migration を適用して実行する。`pnpm test`）。
 

@@ -5,7 +5,7 @@ import { buildScoutGroups } from '../attendance/roster';
 import { useFiscalYear } from '../fiscalYear/useFiscalYear';
 import { useMyMember } from '../members/useMyMember';
 import { todayLocal } from '../../lib/dates';
-import { findStalledScouts } from './stall';
+import { findStalledScouts, stallDaysOf } from './stall';
 
 /** 履修マスタ（全件。論理削除・有効期間の絞り込みは buildForest で行う） */
 export function useCurriculumItems(): CurriculumItem[] | undefined {
@@ -40,6 +40,8 @@ export function useCurrentScoutGroups() {
  */
 export function useStalledScouts() {
   const groups = useCurrentScoutGroups();
+  const me = useMyMember();
+  const days = stallDaysOf(me.state === 'ok' ? me.troop : null);
   const { startMonth } = useFiscalYear();
   const items = useCurriculumItems();
   const troopId = groups.troopId;
@@ -62,7 +64,8 @@ export function useStalledScouts() {
       fiscalYear: groups.fiscalYear,
       startMonth,
       today,
+      days,
     });
-  }, [groups.result, groups.fiscalYear, items, records, startMonth, today]);
-  return { ...groups, stalled, loading: groups.loading || !stalled };
+  }, [groups.result, groups.fiscalYear, items, records, startMonth, today, days]);
+  return { ...groups, stalled, stallDays: days, loading: groups.loading || !stalled };
 }

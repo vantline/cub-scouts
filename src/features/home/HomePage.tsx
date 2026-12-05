@@ -9,7 +9,6 @@ import { useFiscalYear } from '../fiscalYear/useFiscalYear';
 import { activityKindLabel } from '../activities/labels';
 import { useMyMember } from '../members/useMyMember';
 import { useStalledScouts } from '../curriculum/useCurriculumData';
-import { STALL_DAYS } from '../curriculum/stall';
 
 export function HomePage() {
   const me = useMyMember();
@@ -127,15 +126,22 @@ function ActivityList({ troopId, troopName, isAdmin }: { troopId: string; troopN
           <AdminTile to="/admin/scouts" label="スカウト" sub={isAdmin ? '登録・状態・生年月日' : '一覧（閲覧）'} />
           {isAdmin && <AdminTile to="/admin/dens" label="組と役割" sub={`${fiscalYear}年度の組長・次長`} />}
           {isAdmin && <AdminTile to="/admin/members" label="リーダー" sub="追加・権限・停止・仮パスワード" />}
+          {isAdmin && <AdminTile to="/admin/settings" label="設定" sub="ブックの進捗の判定日数" />}
         </div>
       </section>
+
+      <div className="pb-2 text-center">
+        <Link to="/about" className="text-sm text-gray-500 underline">
+          このアプリについて
+        </Link>
+      </div>
     </div>
   );
 }
 
 /** カブブックが進んでいないスカウトがいれば知らせ、ブックの記録の入口（その人だけの表示）へ案内する。0人なら出さない */
 function StalledNotice() {
-  const { stalled } = useStalledScouts();
+  const { stalled, stallDays } = useStalledScouts();
   if (!stalled || stalled.size === 0) return null;
   return (
     <Link
@@ -143,7 +149,7 @@ function StalledNotice() {
       className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 active:bg-amber-100"
     >
       <span>
-        カブブックが{STALL_DAYS}日以上進んでいないスカウト：<strong>{stalled.size}人</strong>
+        カブブックが{stallDays}日以上進んでいないスカウト：<strong>{stalled.size}人</strong>
       </span>
       <span aria-hidden className="text-amber-700">
         ›

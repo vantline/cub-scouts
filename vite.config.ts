@@ -2,11 +2,14 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import pkg from './package.json' with { type: 'json' };
 
 export default defineConfig({
   define: {
     // 同期画面に表示するアプリの版（ビルド日時）。デプロイのたびに変わるので、更新の確認にも使える
     __APP_BUILD__: JSON.stringify(new Date().toISOString()),
+    // 「このアプリについて」に出すバージョン（package.json の version）
+    __APP_VERSION__: JSON.stringify(pkg.version),
   },
   plugins: [
     react(),
