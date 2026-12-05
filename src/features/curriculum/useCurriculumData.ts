@@ -4,6 +4,8 @@ import { db, type CurriculumItem } from '../../db/db';
 import { buildScoutGroups } from '../attendance/roster';
 import { useFiscalYear } from '../fiscalYear/useFiscalYear';
 import { useMyMember } from '../members/useMyMember';
+import { todayLocal } from '../../lib/dates';
+import { findStalledScouts } from './stall';
 
 /** 履修マスタ（全件。論理削除・有効期間の絞り込みは buildForest で行う） */
 export function useCurriculumItems(): CurriculumItem[] | undefined {
@@ -30,4 +32,37 @@ export function useCurrentScoutGroups() {
   }, [troopId, fiscalYear]);
   const result = useMemo(() => (data ? buildScoutGroups({ fiscalYear, ...data }) : null), [data, fiscalYear]);
   return { troopId, fiscalYear, result, loading: me.state === 'loading' || (troopId !== null && !data) };
+}
+
+/**
+ * カブブックが進んでいないスカウト（選択中の年度が今年度のときだけ。stall.ts）。
+ * ブックの記録の入口とホームで使う。
+ */
+export function useStalledScouts() {
+  const groups = useCurrentScoutGroups();
+  const { startMonth } = useFiscalYear();
+  const items = useCurriculumItems();
+  const troopId = groups.troopId;
+  const records = useLiveQuery(async () => {
+    if (!troopId) return null;
+    const [completions, awards] = await Promise.all([
+      db.completions.where('troop_id').equals(troopId).toArray(),
+      db.awards.where('troop_id').equals(troopId).toArray(),
+    ]);
+    return { completions, awards };
+  }, [troopId]);
+  const today = todayLocal();
+  const stalled = useMemo(() => {
+    if (!groups.result || !items || !records) return null;
+    return findStalledScouts({
+      scouts: groups.result.groups.flatMap((g) => g.scouts),
+      rankByScout: groups.result.rankByScout,
+      items,
+      ...records,
+      fiscalYear: groups.fiscalYear,
+      startMonth,
+      today,
+    });
+  }, [groups.result, groups.fiscalYear, items, records, startMonth, today]);
+  return { ...groups, stalled, loading: groups.loading || !stalled };
 }
