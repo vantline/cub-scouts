@@ -7,14 +7,14 @@
 import { db, type Completion, type CurriculumItem, type Den, type Scout, type SignCheck } from '../../db/db';
 import { saveRow, softDelete } from '../../db/write';
 import { signCheckId } from '../../lib/uuid';
-import { buildForest, displayNo, itemLabel, type BookType, type TreeNode } from './tree';
+import { buildForest, itemLabel, type BookType, type TreeNode } from './tree';
 
 export type ChecklistRow = {
   completionId: string;
   book: BookType;
   /** 細目（カブブック）・課目（チャレンジ章）の名前（番号付き） */
   label: string;
-  /** 上の段（カブブック：年次 ＞ 課目番号 課目 ＞ 細目番号、チャレンジ章：チャレンジ章 ＞ 分類） */
+  /** 上の段（カブブック：年次 ＞ 課目番号 課目、チャレンジ章：チャレンジ章 ＞ 分類番号 分類） */
   context: string;
 };
 export type ChecklistScout = { scout: Pick<Scout, 'id' | 'name'>; rows: ChecklistRow[] };
@@ -76,24 +76,19 @@ export function buildSignChecklist(input: {
   return { groups, total };
 }
 
+/**
+ * 上の段（context）　カブブック：年次 ＞ 課目番号 課目（分類は省く）、チャレンジ章：チャレンジ章 ＞ 分類番号 分類
+ * 下の段（label）　完了を付ける項目（カブブック：細目、チャレンジ章：課目）を番号付きで
+ */
 function describe(node: TreeNode): { label: string; context: string } {
-  const no = displayNo(node.item);
-  const label = no ? `${no} ${node.item.name}` : node.item.name;
-  const ancestors: TreeNode[] = [];
-  for (let n = node.parent; n; n = n.parent) ancestors.unshift(n);
-  // カブブック：年次 ＞ 課目番号 課目 ＞ 細目番号（分類は省く。細目の文は下の段に出すので番号だけ）
-  // チャレンジ章：チャレンジ章 ＞ 分類
-  const context =
-    node.item.book_type === 'cubbook'
-      ? [
-          ancestors[0]?.item.name,
-          ancestors.length > 1 ? itemLabel(ancestors.at(-1)!.item) : undefined,
-          ancestors.length > 0 ? no || undefined : undefined,
-        ]
-          .filter((x): x is string => !!x)
-          .join(' ＞ ')
-      : ['チャレンジ章', ancestors.at(-1)?.item.name].filter((x): x is string => !!x).join(' ＞ ');
-  return { label, context };
+  const label = itemLabel(node.item);
+  const parent = node.parent;
+  if (node.item.book_type === 'challenge')
+    return { label, context: ['チャレンジ章', parent && itemLabel(parent.item)].filter(Boolean).join(' ＞ ') };
+  let root = node;
+  while (root.parent) root = root.parent;
+  const parts = [root.item.name, parent && parent !== root ? itemLabel(parent.item) : null];
+  return { label, context: parts.filter(Boolean).join(' ＞ ') };
 }
 
 /**
