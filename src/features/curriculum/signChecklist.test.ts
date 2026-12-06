@@ -60,8 +60,8 @@ describe('buildSignChecklist', () => {
     ]);
     expect(r.groups.map((g) => !!g.other)).toEqual([false, true]);
     expect(r.groups[0].scouts[0].rows).toEqual([
-      { completionId: '3', book: 'cubbook', label: '1 細目1', context: 'くま ＞ 課目A' },
-      { completionId: '2', book: 'cubbook', label: '2 細目2', context: 'くま ＞ 課目A' },
+      { completionId: '3', book: 'cubbook', label: '1 細目1', context: 'くま ＞ 1 課目A ＞ 1' },
+      { completionId: '2', book: 'cubbook', label: '2 細目2', context: 'くま ＞ 1 課目A ＞ 2' },
       { completionId: '1', book: 'challenge', label: '3 友情', context: 'チャレンジ章 ＞ 社会生活' },
     ]);
   });
